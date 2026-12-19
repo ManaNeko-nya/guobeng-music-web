@@ -1,0 +1,248 @@
+// API 客户端：所有后端调用的唯一入口。
+// 接口地址只在这里出现一次，页面不直接拼 URL。
+
+import { state } from './store.js';
+
+export class ApiError extends Error {
+  constructor(status, message, data = null, retryAfter = '') {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.data = data;
+    // 后端 429 会带 Retry-After，提示用户多久后再试。
+    this.retryAfter = retryAfter;
+  }
+}
+
+function buildHeaders(extra = {}) {
+  const result = { 'X-Requested-With': 'XMLHttpRequest', ...extra };
+  if (state.csrf) result['X-CSRF-Token'] = state.csrf;
+  return result;
+}
+
+export async function request(path, options = {}) {
+  const { method = 'GET', body, headers } = options;
+  const init = {
+    method,
+    credentials: 'same-origin',
+    headers: buildHeaders(headers),
+  };
+  if (body !== undefined) {
+    init.headers['Content-Type'] = 'application/json';
+    init.body = JSON.stringify(body);
+  }
+
+  let response;
+  try {
+    response = await fetch(path, init);
+  } catch (error) {
+    throw new ApiError(0, '无法连接前端服务', null);
+  }
+
+  const text = await response.text();
+  let payload = null;
+  if (text) {
+    try {
+      payload = JSON.parse(text);
+    } catch (error) {
+      payload = null;
+    }
+  }
+
+  const code = payload && typeof payload === 'object' ? payload.code : undefined;
+  if (!response.ok || (code !== undefined && code !== 0)) {
+    const message = payload?.message || ('请求失败（HTTP ' + response.status + '）');
+    throw new ApiError(
+      response.status,
+      message,
+      payload?.data ?? null,
+      response.headers.get('Retry-After') || '',
+    );
+  }
+  if (payload && typeof payload === 'object' && 'data' in payload) return payload.data;
+  return payload;
+}
+
+export const get = (path) => request(path);
+export const post = (path, body) => request(path, { method: 'POST', body });
+export const patch = (path, body) => request(path, { method: 'PATCH', body });
+export const put = (path, body) => request(path, { method: 'PUT', body });
+export const del = (path) => request(path, { method: 'DELETE' });
+
+export function qs(params = {}) {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params || {})) {
+    if (value === undefined || value === null || value === '') continue;
+    search.set(key, String(value));
+  }
+  const text = search.toString();
+  return text ? '?' + text : '';
+}
+
+/* ------------------------------ 上传 ------------------------------ */
+
+function uploadRaw(url, file, fields, onProgress) {
+  return new Promise((resolve, reject) => {
+    const form = new FormData();
+    form.append('file', file, file.name || 'upload.bin');
+    for (const [key, value] of Object.entries(fields || {})) {
+      if (value === undefined || value === null || value === '') continue;
+      form.append(key, String(value));
+    }
+
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', url);
+    xhr.withCredentials = true;
+    const headers = buildHeaders();
+    delete headers['Content-Type'];
+    for (const [key, value] of Object.entries(headers)) xhr.setRequestHeader(key, value);
+
+    xhr.upload.addEventListener('progress', (event) => {
+      if (event.lengthComputable && onProgress) onProgress(event.loaded / event.total);
+    });
+    xhr.addEventListener('load', () => {
+      let payload = null;
+      try {
+        payload = JSON.parse(xhr.responseText);
+      } catch (error) {
+        payload = null;
+      }
+      if (xhr.status >= 200 && xhr.status < 300 && payload && payload.code === 0) {
+        resolve(payload.data);
+        return;
+      }
+      reject(new ApiError(
+        xhr.status || 0,
+        payload?.message || ('上传失败（HTTP ' + xhr.status + '）'),
+        payload?.data ?? null,
+        xhr.getResponseHeader('Retry-After') || '',
+      ));
+    });
+    xhr.addEventListener('error', () => reject(new ApiError(0, '上传中断，请重试')));
+    xhr.addEventListener('abort', () => reject(new ApiError(0, '上传已取消')));
+    xhr.send(form);
+  });
+}
+
+/* ------------------------------ 接口清单 ------------------------------ */
+
+export const api = {
+  bootstrap: () => get('/api/bootstrap'),
+  health: () => get('/api/health'),
+
+  auth: {
+    login: (account, password) => post('/api/auth/login', { account, password }),
+    register: (payload) => post('/api/auth/register', payload),
+    logout: (all = false) => post('/api/auth/logout', { all }),
+    session: () => get('/api/auth/session'),
+    updateProfile: (payload) => patch('/api/auth/profile', payload),
+    changePassword: (oldPassword, newPassword) =>
+      post('/api/auth/password', { old_password: oldPassword, new_password: newPassword }),
+    publicProfile: (uuid) => get('/api/auth/users/' + encodeURIComponent(uuid)),
+  },
+
+  search: (params) => get('/api/search' + qs(params)),
+
+  albums: {
+    list: (params) => get('/api/albums' + qs(params)),
+    mine: (params) => get('/api/albums/mine' + qs(params)),
+    recommended: (params) => get('/api/albums/recommendations' + qs(params)),
+    detail: (id) => get('/api/albums/' + id),
+    create: (payload) => post('/api/albums', payload),
+    update: (id, payload) => patch('/api/albums/' + id, payload),
+    remove: (id) => del('/api/albums/' + id),
+    addTrack: (id, payload) => post('/api/albums/' + id + '/tracks', payload),
+    reorder: (id, trackIds) => post('/api/albums/' + id + '/tracks/reorder', { track_ids: trackIds }),
+  },
+
+  artists: {
+    list: (params) => get('/api/artists' + qs(params)),
+    mine: (params) => get('/api/artists/mine' + qs(params)),
+    detail: (id) => get('/api/artists/' + id),
+    tracks: (id, params) => get('/api/artists/' + id + '/tracks' + qs(params)),
+    create: (payload) => post('/api/artists', payload),
+    update: (id, payload) => patch('/api/artists/' + id, payload),
+    remove: (id) => del('/api/artists/' + id),
+  },
+
+  tracks: {
+    list: (params) => get('/api/tracks' + qs(params)),
+    detail: (id) => get('/api/tracks/' + id),
+    update: (id, payload) => patch('/api/tracks/' + id, payload),
+    remove: (id) => del('/api/tracks/' + id),
+    lyrics: (id) => get('/api/tracks/' + id + '/lyrics'),
+    saveLyrics: (id, lyrics) => put('/api/tracks/' + id + '/lyrics', { lyrics }),
+    clearLyrics: (id) => del('/api/tracks/' + id + '/lyrics'),
+    audioLink: (id) => post('/api/tracks/' + id + '/audio-link'),
+  },
+
+  comments: {
+    list: (trackId, params) => get('/api/tracks/' + trackId + '/comments' + qs(params)),
+    create: (trackId, payload) => post('/api/tracks/' + trackId + '/comments', payload),
+    remove: (id) => del('/api/comments/' + id),
+    clear: (trackId) => del('/api/tracks/' + trackId + '/comments'),
+  },
+
+  favorites: {
+    list: (params) => get('/api/favorites' + qs(params)),
+    add: (payload) => post('/api/favorites', payload),
+    update: (trackId, payload) => patch('/api/favorites/' + trackId, payload),
+    remove: (trackId) => del('/api/favorites/' + trackId),
+    checkBatch: (trackIds) =>
+      get('/api/favorites/check-batch' + qs({ track_ids: trackIds.join(',') })),
+    lists: () => get('/api/favorite-lists'),
+    createList: (name) => post('/api/favorite-lists', { name }),
+    renameList: (id, name) => patch('/api/favorite-lists/' + id, { name }),
+    removeList: (id) => del('/api/favorite-lists/' + id),
+    orderLists: (listIds) => put('/api/favorite-lists/order', { list_ids: listIds }),
+    orderTracks: (listId, trackIds) => put('/api/favorite-lists/' + listId + '/order', { track_ids: trackIds }),
+  },
+
+  history: {
+    list: (params) => get('/api/history' + qs(params)),
+    report: (payload) => post('/api/history', payload),
+    remove: (id) => del('/api/history/' + id),
+    clear: () => del('/api/history'),
+    removeAlbum: (albumId) => del('/api/history/album/' + albumId),
+    lastAlbum: (albumId) => get('/api/history/album/' + albumId + '/last'),
+  },
+
+  uploads: {
+    image: (kind, file, onProgress) =>
+      uploadRaw('/api/uploads/image?kind=' + encodeURIComponent(kind), file, {}, onProgress),
+    albumTrack: (albumId, file, fields, onProgress) =>
+      uploadRaw('/api/uploads/album-track?album_id=' + encodeURIComponent(albumId), file, fields, onProgress),
+    trackAudio: (trackId, file, fields, onProgress) =>
+      uploadRaw('/api/uploads/track-audio?track_id=' + encodeURIComponent(trackId), file, fields, onProgress),
+  },
+
+  media: {
+    link: (path) => post('/api/media/link', { path }),
+  },
+};
+
+/** 读取本地音频时长，用于上传前补齐 duration_sec。 */
+export function probeDuration(file) {
+  return new Promise((resolve) => {
+    const looksAudio = /^audio\//.test(file?.type || '') ||
+      /\.(mp3|flac|wav|m4a|aac|ogg|opus)$/i.test(file?.name || '');
+    if (!file || !looksAudio) {
+      resolve(null);
+      return;
+    }
+    const audio = document.createElement('audio');
+    const url = URL.createObjectURL(file);
+    const done = (value) => {
+      URL.revokeObjectURL(url);
+      audio.remove();
+      resolve(value);
+    };
+    audio.preload = 'metadata';
+    audio.src = url;
+    audio.addEventListener('loadedmetadata', () => {
+      done(Number.isFinite(audio.duration) ? Math.round(audio.duration * 10) / 10 : null);
+    });
+    audio.addEventListener('error', () => done(null));
+    setTimeout(() => done(null), 8000);
+  });
+}

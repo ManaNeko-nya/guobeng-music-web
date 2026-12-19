@@ -1,0 +1,248 @@
+// 收藏：收藏列表与列表里的歌曲。
+
+import { api } from '../api.js';
+import {
+  emptyState,
+  errorState,
+  listRow,
+  trackRow,
+} from '../components.js';
+import { esc } from '../dom.js';
+import { icon } from '../icons.js';
+import { isLoggedIn } from '../store.js';
+import { player } from '../player.js';
+import { attachTrackList } from '../tracklist.js';
+import {
+  confirmDialog,
+  handleError,
+  promptDialog,
+  showMenu,
+  toast,
+} from '../ui.js';
+
+const PAGE_SIZE = 20;
+
+/** 收藏页：未登录先引导登录。 */
+export async function favoritesView(container, ctx) {
+  if (!isLoggedIn()) {
+    container.innerHTML = '<div class="page">' +
+      emptyState('lock', '请先登录', '登录后可以管理收藏',
+        '<a class="btn btn-primary" href="#/login">去登录</a>') +
+      '</div>';
+    return;
+  }
+
+  const view = {
+    page: 1,
+    listId: ctx.params.listId ? Number(ctx.params.listId) : null,
+  };
+  await render(container, ctx, view);
+}
+
+async function render(container, ctx, view) {
+  const root = document.createElement('div');
+  root.className = 'page';
+
+  const params = { page: view.page, page_size: PAGE_SIZE };
+  if (view.listId) params.list_id = view.listId;
+
+  const [lists, page] = await Promise.all([
+    api.favorites.lists().catch((error) => {
+      handleError(error);
+      return [];
+    }),
+    api.favorites.list(params).catch((error) => {
+      handleError(error);
+      return null;
+    }),
+  ]);
+
+  if (!page) {
+    root.innerHTML = errorState('收藏加载失败');
+    container.replaceChildren(root);
+    root.querySelector('[data-retry]')?.addEventListener('click', () => render(container, ctx, view));
+    return;
+  }
+
+  const tracks = (page.items || []).map((item) => item.track).filter(Boolean);
+  const totalCount = lists.reduce((sum, item) => sum + Number(item.count || 0), 0);
+  const current = lists.find((item) => Number(item.id) === view.listId);
+  const currentName = current ? current.name : '全部收藏';
+
+  const listRows = lists.map((list) => listRow({
+    cover: '<span class="chip' + (Number(list.id) === view.listId ? ' is-active' : '') + '">♪</span>',
+    title: esc(list.name),
+    sub: list.count + ' 首',
+    actions: '<button class="icon-btn sm" type="button" data-action="list-menu" data-list-id="' +
+      list.id + '" title="更多">' + icon('more') + '</button>',
+    attributes: ' data-list-id="' + list.id + '"',
+  })).join('');
+
+  const tracksPanel =
+    '<div class="panel">' +
+      '<div class="panel-head">' +
+        '<div class="section-title">' + esc(currentName) + '</div>' +
+        '<div class="page-head-actions">' +
+          '<button class="btn btn-sm btn-primary" type="button" data-play-all>播放全部</button>' +
+        '</div>' +
+      '</div>' +
+      (tracks.length
+        ? '<div class="panel-body tight track-list" id="fav-tracks">' +
+            tracks.map((track, index) => trackRow(track, { index })).join('') +
+          '</div>'
+        : '<div class="panel-body">' +
+            emptyState('heart', '还没有收藏', '在歌曲上点红心就能加进来') +
+          '</div>') +
+    '</div>' +
+    pagerHtml(page.page, page.total_pages);
+
+  const listsPanel =
+    '<div class="panel">' +
+      '<div class="panel-head"><div class="section-title">收藏列表</div></div>' +
+      '<div class="panel-body tight" id="fav-lists">' +
+        listRow({
+          cover: '<span class="chip' + (view.listId ? '' : ' is-active') + '">♪</span>',
+          title: '全部收藏',
+          sub: totalCount + ' 首',
+          attributes: ' data-all-lists="1"',
+        }) +
+        listRows +
+        '<button class="btn btn-sm btn-soft btn-block" type="button" data-create-list>新建列表</button>' +
+      '</div>' +
+    '</div>';
+
+  root.innerHTML =
+    '<div class="page-head">' +
+      '<div><h1 class="page-title">收藏</h1>' +
+      '<div class="page-sub">' + esc(currentName) + ' · 共 ' + page.total + ' 首</div></div>' +
+    '</div>' +
+    '<div class="grid-2">' +
+      '<div>' + tracksPanel + '</div>' +
+      '<div class="side">' + listsPanel + '</div>' +
+    '</div>';
+
+  container.replaceChildren(root);
+
+  const listsEl = root.querySelector('#fav-lists');
+  listsEl?.addEventListener('click', (event) => {
+    const menuBtn = event.target.closest('[data-action="list-menu"]');
+    if (menuBtn) {
+      event.preventDefault();
+      event.stopPropagation();
+      const list = lists.find((item) => Number(item.id) === Number(menuBtn.dataset.listId));
+      if (list) openListMenu(menuBtn, list, view, container, ctx);
+      return;
+    }
+    if (event.target.closest('[data-all-lists]')) {
+      location.hash = '#/favorites';
+      return;
+    }
+    const row = event.target.closest('[data-list-id]');
+    if (row) location.hash = '#/favorites/' + row.dataset.listId;
+  });
+
+  root.querySelector('[data-create-list]')?.addEventListener('click', async () => {
+    const name = await promptDialog({ title: '新建收藏列表', label: '列表名称' });
+    if (!name) return;
+    try {
+      await api.favorites.createList(name);
+      toast('已创建收藏列表');
+      await render(container, ctx, view);
+    } catch (error) {
+      handleError(error);
+    }
+  });
+
+  root.querySelector('[data-play-all]')?.addEventListener('click', () => {
+    if (!tracks.length) {
+      toast('还没有收藏歌曲', 'warn');
+      return;
+    }
+    player.play(tracks, 0, '收藏');
+  });
+
+  root.querySelectorAll('[data-page]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const next = Number(button.dataset.page);
+      if (!Number.isFinite(next) || next < 1) return;
+      view.page = next;
+      render(container, ctx, view);
+    });
+  });
+
+  const trackListEl = root.querySelector('#fav-tracks');
+  if (trackListEl) {
+    // 出现在收藏里的歌必然已收藏，红心点亮。
+    trackListEl.querySelectorAll('[data-action="favorite"]').forEach((button) => {
+      button.classList.add('is-active');
+    });
+    attachTrackList(trackListEl, {
+      getTracks: () => tracks,
+      context: '收藏',
+      onChange: () => render(container, ctx, view),
+    });
+  }
+}
+
+/** 收藏列表的更多菜单：重命名、删除。 */
+function openListMenu(anchor, list, view, container, ctx) {
+  showMenu(anchor, [
+    {
+      label: '重命名',
+      icon: 'edit',
+      onClick: async () => {
+        const name = await promptDialog({
+          title: '重命名收藏列表',
+          label: '列表名称',
+          value: list.name,
+        });
+        if (!name) return;
+        try {
+          await api.favorites.renameList(list.id, name);
+          toast('已重命名');
+          await render(container, ctx, view);
+        } catch (error) {
+          handleError(error);
+        }
+      },
+    },
+    { divider: true },
+    {
+      label: '删除列表',
+      icon: 'trash',
+      danger: true,
+      onClick: async () => {
+        const confirmed = await confirmDialog({
+          title: '删除收藏列表',
+          message: '确定要删除「' + list.name + '」吗？列表里的收藏会一并删除。',
+          confirmText: '删除',
+          danger: true,
+        });
+        if (!confirmed) return;
+        try {
+          await api.favorites.removeList(list.id);
+          toast('已删除收藏列表');
+          if (Number(list.id) === Number(view.listId)) {
+            location.hash = '#/favorites';
+            return;
+          }
+          await render(container, ctx, view);
+        } catch (error) {
+          handleError(error);
+        }
+      },
+    },
+  ]);
+}
+
+/** 分页条：只有一页时不显示。 */
+function pagerHtml(page, totalPages) {
+  if (!totalPages || totalPages <= 1) return '';
+  const prev = '<button class="btn btn-sm btn-ghost" type="button" data-page="' + (page - 1) + '"' +
+    (page > 1 ? '' : ' disabled') + '>上一页</button>';
+  const next = '<button class="btn btn-sm btn-ghost" type="button" data-page="' + (page + 1) + '"' +
+    (page < totalPages ? '' : ' disabled') + '>下一页</button>';
+  return '<div class="center"><div class="inline">' + prev +
+    '<span class="faint">第 ' + page + ' / ' + totalPages + ' 页</span>' + next +
+    '</div></div>';
+}

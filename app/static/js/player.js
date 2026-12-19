@@ -1,0 +1,383 @@
+// 播放核心：队列、音频、进度、播放条渲染，全部集中在这里。
+// 其它模块只调用 player.play(...) / player.next() 等方法，不各自维护播放状态。
+
+import { api } from './api.js';
+import { state, emit, isFavorite, isLoggedIn } from './store.js';
+import { coverHtml, mediaUrl } from './components.js';
+import { esc } from './dom.js';
+import { icon } from './icons.js';
+import { artistNames, formatDuration } from './format.js';
+import { handleError, openModal, toast } from './ui.js';
+
+const audio = document.getElementById('audio');
+const bar = document.getElementById('player');
+
+const els = {
+  cover: document.getElementById('player-cover'),
+  title: document.getElementById('player-title'),
+  artist: document.getElementById('player-artist'),
+  heart: document.getElementById('player-heart'),
+  play: document.getElementById('btn-play'),
+  prev: document.getElementById('btn-prev'),
+  next: document.getElementById('btn-next'),
+  shuffle: document.getElementById('mode-shuffle'),
+  repeat: document.getElementById('mode-repeat'),
+  seek: document.getElementById('seek'),
+  fill: document.getElementById('seek-fill'),
+  thumb: document.getElementById('seek-thumb'),
+  cur: document.getElementById('time-cur'),
+  dur: document.getElementById('time-dur'),
+  mute: document.getElementById('btn-mute'),
+  volTrack: document.getElementById('volume-track'),
+  volFill: document.getElementById('volume-fill'),
+};
+
+const MODES = ['order', 'shuffle', 'repeat-one'];
+
+const player = {
+  queue: [],
+  index: -1,
+  context: '',
+  mode: 'order',
+  volume: Number(localStorage.getItem('mw_volume') || 0.8),
+  muted: false,
+  order: [],
+  // 签名链接过期时自动换一次，避免整首歌卡在"加载失败"。
+  retried: false,
+
+  get current() {
+    return this.index >= 0 ? this.queue[this.index] || null : null;
+  },
+
+  get playing() {
+    return !audio.paused && !audio.ended;
+  },
+
+  /** 播放一批歌曲；context 用于「正在播放」页显示来源。 */
+  play(tracks, startIndex = 0, context = '') {
+    const list = (tracks || []).filter(Boolean);
+    if (!list.length) return;
+    this.queue = list;
+    this.context = context;
+    this.order = list.map((_, index) => index);
+    this.index = Math.min(Math.max(0, startIndex), list.length - 1);
+    this.load(this.index, true);
+  },
+
+  load(index, autoplay = true) {
+    const track = this.queue[index];
+    if (!track) return;
+    this.index = index;
+    this.retried = false;
+    const url = mediaUrl(track.audio_url);
+    if (!url) {
+      toast('这首歌还没有音源', 'warn');
+      return;
+    }
+    audio.src = url;
+    audio.load();
+    if (autoplay) {
+      audio.play().catch(() => {
+        toast('浏览器阻止了自动播放，点播放按钮继续', 'warn');
+      });
+    }
+    this.render();
+    this.report(0, true);
+    emit('player:change', { track, index, playing: this.playing });
+  },
+
+  /** 后端关闭游客访问时媒体只认 exp/sig 签名链接，失效了就换一条再试。 */
+  async retryWithSignedLink() {
+    const track = this.current;
+    if (!track) return;
+    if (player.retried) {
+      toast('音频加载失败', 'err');
+      return;
+    }
+    player.retried = true;
+    try {
+      const link = await api.tracks.audioLink(track.id);
+      const url = link && link.url ? mediaUrl(link.url) : '';
+      if (!url) throw new Error('没有拿到可用链接');
+      audio.src = url;
+      audio.load();
+      await audio.play().catch(() => {});
+      player.retried = false;
+    } catch (error) {
+      toast('音频加载失败：' + (error?.message || '未知原因'), 'err');
+    }
+  },
+
+  toggle() {
+    if (!this.current) return;
+    if (audio.paused) {
+      audio.play().catch(() => toast('播放失败', 'err'));
+    } else {
+      audio.pause();
+    }
+  },
+
+  next(userAction = true) {
+    if (!this.queue.length) return;
+    if (this.mode === 'repeat-one' && !userAction) {
+      audio.currentTime = 0;
+      audio.play().catch(() => {});
+      return;
+    }
+    const nextIndex = this.mode === 'shuffle'
+      ? this.pickShuffle()
+      : this.index + 1;
+    if (nextIndex >= this.queue.length) {
+      if (this.mode === 'repeat') {
+        this.load(0, true);
+        return;
+      }
+      audio.pause();
+      audio.currentTime = 0;
+      this.render();
+      return;
+    }
+    this.load(nextIndex, true);
+  },
+
+  previous() {
+    if (!this.queue.length) return;
+    if (audio.currentTime > 3) {
+      audio.currentTime = 0;
+      return;
+    }
+    const prevIndex = this.index - 1;
+    this.load(prevIndex < 0 ? this.queue.length - 1 : prevIndex, true);
+  },
+
+  pickShuffle() {
+    if (this.queue.length <= 1) return this.index;
+    let candidate = this.index;
+    while (candidate === this.index) {
+      candidate = Math.floor(Math.random() * this.queue.length);
+    }
+    return candidate;
+  },
+
+  seek(seconds) {
+    if (!Number.isFinite(seconds)) return;
+    audio.currentTime = Math.max(0, seconds);
+    this.renderProgress();
+  },
+
+  setVolume(value) {
+    const next = Math.min(1, Math.max(0, Number(value) || 0));
+    this.volume = next;
+    this.muted = next === 0;
+    audio.volume = next;
+    audio.muted = this.muted;
+    localStorage.setItem('mw_volume', String(next));
+    this.renderVolume();
+  },
+
+  toggleMute() {
+    this.muted = !this.muted;
+    audio.muted = this.muted;
+    this.renderVolume();
+  },
+
+  cycleMode() {
+    const next = MODES[(MODES.indexOf(this.mode) + 1) % MODES.length];
+    player.mode = next;
+    localStorage.setItem('mw_mode', next);
+    renderMode();
+  },
+
+  /** 上报播放进度；后端据此写播放历史。 */
+  report(progress, immediate = false) {
+    if (!isLoggedIn() || !player.current) return;
+    if (!immediate && Math.floor(progress) % 15 !== 0) return;
+    const duration = Number.isFinite(audio.duration) ? audio.duration : player.current.duration_sec;
+    api.history.report({
+      track_id: player.current.id,
+      progress_sec: Math.max(0, progress),
+      duration_sec: duration || undefined,
+    }).catch((error) => console.warn('进度上报失败', error));
+  },
+
+  render() {
+    const track = player.current;
+    bar.hidden = !track;
+    if (!track) {
+      els.title.textContent = '未在播放';
+      els.artist.textContent = '';
+      els.cover.innerHTML = '';
+      return;
+    }
+    els.cover.innerHTML = coverHtml(track.album?.cover_url, track.title);
+    els.title.textContent = track.title;
+    els.artist.textContent = artistNames(track);
+    els.heart.classList.toggle('is-active', isFavorite(track.id));
+    renderMode();
+    this.renderProgress();
+    this.renderVolume();
+  },
+
+  renderProgress() {
+    const duration = Number.isFinite(audio.duration) && audio.duration > 0
+      ? audio.duration
+      : Number(player.current?.duration_sec) || 0;
+    const current = audio.currentTime || 0;
+    const ratio = duration > 0 ? Math.min(1, current / duration) : 0;
+    els.fill.style.width = (ratio * 100).toFixed(2) + '%';
+    els.thumb.style.left = (ratio * 100).toFixed(2) + '%';
+    els.cur.textContent = formatDuration(current);
+    els.dur.textContent = formatDuration(duration);
+    els.seek.setAttribute('aria-valuenow', String(Math.round(ratio * 100)));
+    els.play.innerHTML = icon(player.playing ? 'pause' : 'play');
+    els.play.setAttribute('aria-label', player.playing ? '暂停' : '播放');
+  },
+
+  renderVolume() {
+    els.volFill.style.width = (this.volume * 100).toFixed(0) + '%';
+    els.mute.innerHTML = icon(this.muted || this.volume === 0 ? 'volumeOff' : 'volume');
+  },
+};
+
+function renderMode() {
+  els.shuffle.classList.toggle('is-active', player.mode === 'shuffle');
+  els.repeat.classList.toggle('is-active', player.mode !== 'order');
+  els.repeat.innerHTML = icon(player.mode === 'repeat-one' ? 'repeatOne' : 'repeat');
+}
+
+/* ------------------------------ 收藏 ------------------------------ */
+
+export async function toggleFavorite(trackId) {
+  if (!isLoggedIn()) {
+    toast('请先登录', 'warn');
+    return false;
+  }
+  try {
+    if (isFavorite(trackId)) {
+      await api.favorites.remove(trackId);
+      state.favoriteIds.delete(Number(trackId));
+      toast('已取消收藏');
+    } else {
+      const lists = await api.favorites.lists();
+      if (!lists.length) {
+        toast('请先在收藏页创建一个列表', 'warn');
+        return false;
+      }
+      await api.favorites.add({ track_id: trackId, list_ids: [lists[0].id] });
+      state.favoriteIds.add(Number(trackId));
+      toast('已收藏');
+    }
+    emit('favorites:changed');
+    if (player.current?.id === Number(trackId)) player.render();
+    return true;
+  } catch (error) {
+    handleError(error);
+    return false;
+  }
+}
+
+/* ------------------------------ 播放队列 ------------------------------ */
+
+function openQueue() {
+  const tracks = player.queue;
+  if (!tracks.length) {
+    toast('播放队列是空的', 'warn');
+    return;
+  }
+  const rows = tracks.map((track, index) =>
+    '<div class="track-row" data-queue-index="' + index + '">' +
+      '<span class="track-row-index">' + (index + 1) + '</span>' +
+      '<div class="track-main"><div class="track-title">' + esc(track.title) + '</div>' +
+      '<div class="track-sub">' + esc(track.album?.title || '') + '</div></div>' +
+      (index === player.index ? '<div class="track-actions"><span class="badge badge-accent">正在播放</span></div>' : '') +
+    '</div>').join('');
+
+  const modal = openModal({
+    title: '播放队列',
+    subtitle: '共 ' + tracks.length + ' 首',
+    content: '<div class="track-list">' + rows + '</div>',
+  });
+
+  modal.body.addEventListener('click', (event) => {
+    const row = event.target.closest('[data-queue-index]');
+    if (!row) return;
+    player.load(Number(row.dataset.queueIndex), true);
+    modal.close();
+  });
+}
+
+/* ------------------------------ 初始化 ------------------------------ */
+
+export function initPlayer() {
+  player.setVolume(player.volume);
+  renderMode();
+
+  audio.addEventListener('timeupdate', () => {
+    player.renderProgress();
+    player.report(audio.currentTime);
+    emit('player:time', audio.currentTime);
+  });
+  audio.addEventListener('play', () => {
+    player.renderProgress();
+    emit('player:change', { track: player.current, index: player.index, playing: true });
+  });
+  audio.addEventListener('pause', () => {
+    player.renderProgress();
+    player.report(audio.currentTime, true);
+    emit('player:change', { track: player.current, index: player.index, playing: false });
+  });
+  audio.addEventListener('ended', () => {
+    player.report(audio.duration || 0, true);
+    player.next(false);
+  });
+  audio.addEventListener('error', () => {
+    if (player.current) player.retryWithSignedLink();
+  });
+
+  els.play.addEventListener('click', () => player.toggle());
+  els.prev.addEventListener('click', () => player.previous());
+  els.next.addEventListener('click', () => player.next());
+  els.shuffle.addEventListener('click', () => player.cycleMode());
+  els.repeat.addEventListener('click', () => player.cycleMode());
+  els.mute.addEventListener('click', () => player.toggleMute());
+  els.heart.addEventListener('click', () => {
+    if (player.current) toggleFavorite(player.current.id);
+  });
+  els.title.addEventListener('click', () => emit('player:expand'));
+  els.cover.addEventListener('click', () => emit('player:expand'));
+  document.getElementById('btn-expand').addEventListener('click', () => emit('player:expand'));
+  document.getElementById('btn-lyrics').addEventListener('click', () => emit('player:expand'));
+  document.getElementById('btn-queue').addEventListener('click', openQueue);
+
+  const seekRatio = (event) => {
+    const rect = els.seek.getBoundingClientRect();
+    const x = (event.touches ? event.touches[0].clientX : event.clientX) - rect.left;
+    const ratio = Math.min(1, Math.max(0, x / rect.width));
+    const duration = Number.isFinite(audio.duration) ? audio.duration : 0;
+    player.seek(ratio * duration);
+  };
+  let dragging = false;
+  els.seek.addEventListener('pointerdown', (event) => {
+    dragging = true;
+    els.seek.setPointerCapture(event.pointerId);
+    seekRatio(event);
+  });
+  els.seek.addEventListener('pointermove', (event) => {
+    if (dragging) seekRatio(event);
+  });
+  els.seek.addEventListener('pointerup', (event) => {
+    dragging = false;
+    els.seek.releasePointerCapture?.(event.pointerId);
+  });
+
+  els.volTrack.addEventListener('click', (event) => {
+    const rect = els.volTrack.getBoundingClientRect();
+    const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+    player.setVolume(ratio);
+  });
+
+  player.render();
+  return player;
+}
+
+export { player };

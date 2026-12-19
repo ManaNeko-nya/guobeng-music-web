@@ -1,0 +1,14 @@
+{
+  "backend_url": "http://127.0.0.1:8000",
+  "host": "0.0.0.0",
+  "port": 8080,
+  "session_ttl_hours": 12,
+  "request_timeout_sec": 30,
+  "media_timeout_sec": 600,
+  "max_upload_mb": 1024,
+  "cookie_secure": false,
+  "trusted_proxies": [],
+  "open_browser": false,
+  "backend_ca_file": "",
+  "backend_verify_ssl": true
+}

@@ -1,0 +1,216 @@
+// 通用展示组件：卡片、曲目行、空状态等只有这一份实现。
+// 页面只组合这里的组件，不要另写一套结构。
+
+import { esc, html, raw } from './dom.js';
+import { icon } from './icons.js';
+import {
+  albumTypeLabel,
+  artistLinks,
+  artistNames,
+  formatDuration,
+  initials,
+  trackArtists,
+} from './format.js';
+
+/** 后端返回 /media/... ，前端统一走 BFF 的 /api/media/... */
+export function mediaUrl(url) {
+  if (!url) return '';
+  const text = String(url);
+  if (/^https?:\/\//i.test(text)) return text;
+  if (text.startsWith('/media/')) return '/api/media/' + text.slice(7);
+  return text;
+}
+
+export function coverHtml(url, alt, options = {}) {
+  const { round = false, size = '', className = '' } = options;
+  const src = mediaUrl(url);
+  const image = src
+    ? '<img src="' + esc(src) + '" alt="' + esc(alt || '') + '" loading="lazy" decoding="async">'
+    : '';
+  const letter = src
+    ? '<span class="cover-letter" hidden>' + esc(initials(alt)) + '</span>'
+    : '<span class="cover-letter">' + esc(initials(alt)) + '</span>';
+  const classes = ['cover', round ? 'cover-round' : '', size, className].filter(Boolean).join(' ');
+  return '<div class="' + classes + '" data-cover>' + image + letter + '</div>';
+}
+
+export function avatarHtml(person, size = 'sm') {
+  const name = person?.nickname || person?.username || person?.author || person?.name || '?';
+  const url = person?.avatar_url || person?.author_avatar;
+  const inner = url
+    ? '<img src="' + esc(mediaUrl(url)) + '" alt="' + esc(name) + '" loading="lazy">'
+    : esc(initials(name));
+  return '<span class="avatar avatar-' + size + '" data-avatar>' + inner + '</span>';
+}
+
+/* ------------------------------ 卡片 ------------------------------ */
+
+export function albumCard(album, options = {}) {
+  const { subtitle, showPlay = true, cover = '' } = options;
+  const artists = (album.artists || [])
+    .map((item) => item.name)
+    .filter(Boolean)
+    .join(' / ');
+  const sub = subtitle ?? (artists || album.description || '');
+  const coverHtml = cover || coverHtml_(album.cover_url, album.title);
+  return html`
+    <a class="media-card" href="#/album/${album.id}" data-album-id="${album.id}">
+      <div class="media-card-cover">
+        ${raw(coverHtml)}
+        ${showPlay ? raw('<span class="media-card-play" data-action="play-album" data-album-id="' + album.id + '">' + icon('play') + '</span>') : ''}
+      </div>
+      <div class="media-card-title truncate">${album.title}</div>
+      <div class="media-card-sub truncate">${sub}</div>
+    </a>
+  `;
+}
+
+function coverHtml_(url, alt) {
+  return coverHtml(url, alt);
+}
+
+export function artistCard(artist) {
+  return html`
+    <a class="media-card" href="#/artist/${artist.id}" data-artist-id="${artist.id}">
+      <div class="media-card-cover">
+        ${raw(coverHtml(artist.cover_url, artist.name, { round: true }))}
+      </div>
+      <div class="media-card-title truncate">${artist.name}</div>
+      <div class="media-card-sub truncate">${artist.album_count} 张专辑 · ${artist.track_count} 首</div>
+    </a>
+  `;
+}
+
+/* ------------------------------ 曲目行 ------------------------------ */
+
+/**
+ * 一行歌曲。结构固定，页面通过 data-action 委托事件：
+ * data-action = play / favorite / more
+ */
+export function trackRow(track, options = {}) {
+  const {
+    index = null,
+    showAlbum = true,
+    showFavorite = true,
+    extraActions = '',
+    context = null,
+  } = options;
+
+  const parts = [];
+  const artistPart = artistLinks(track);
+  parts.push(artistPart);
+  if (showAlbum && track.album?.title) {
+    parts.push('<a href="#/album/' + track.album.id + '">' + esc(track.album.title) + '</a>');
+  }
+  if (track.tags?.length) {
+    parts.push(track.tags.slice(0, 3).map((tag) => esc(tag)).join(' · '));
+  }
+
+  const indexHtml = index === null
+    ? '<span class="track-row-index">' + icon('music') + '</span>'
+    : '<span class="track-row-index">' + (index + 1) + '</span>';
+
+  return html`
+    <div class="track-row" data-track-id="${track.id}" data-track-index="${index ?? ''}"${raw(context ? ' data-context="' + esc(context) + '"' : '')}>
+      ${raw(indexHtml)}
+      <div class="track-main">
+        <div class="track-title">${track.title}</div>
+        <div class="track-sub">${raw(parts.join(' · '))}</div>
+      </div>
+      <div class="track-actions">
+        <button class="icon-btn sm" data-action="play" title="播放">${raw(icon('play'))}</button>
+        ${raw(showFavorite ? '<button class="icon-btn sm" data-action="favorite" title="收藏">' + icon('heart') + '</button>' : '')}
+        ${raw(extraActions)}
+        <button class="icon-btn sm" data-action="more" title="更多">${raw(icon('more'))}</button>
+        <span class="track-duration">${formatDuration(track.duration_sec)}</span>
+      </div>
+    </div>
+  `;
+}
+
+export function listRow(options = {}) {
+  const { cover = '', title = '', sub = '', actions = '', href = '', attributes = '' } = options;
+  const tag = href ? 'a' : 'div';
+  return (
+    '<' + tag + ' class="list-row"' + (href ? ' href="' + esc(href) + '"' : '') +
+    (attributes || '') + '>' +
+    cover +
+    '<div class="grow"><div class="list-row-title">' + title + '</div>' +
+    '<div class="list-row-sub">' + sub + '</div></div>' +
+    (actions ? '<div class="track-actions">' + actions + '</div>' : '') +
+    '</' + tag + '>'
+  );
+}
+
+/* ------------------------------ 区块 ------------------------------ */
+
+export function sectionHead(title, options = {}) {
+  const { moreHref = '', moreText = '查看全部' } = options;
+  return html`
+    <div class="section-head">
+      <div class="section-title">${title}</div>
+      ${raw(moreHref
+        ? '<a class="section-more" href="' + esc(moreHref) + '">' + esc(moreText) + '</a>'
+        : '')}
+    </div>
+  `;
+}
+
+export function tagChips(tags, options = {}) {
+  const { limit = 12 } = options;
+  const list = (tags || []).slice(0, limit);
+  if (!list.length) return '';
+  return '<div class="hero-tags">' + list
+    .map((tag) => '<span class="chip">' + esc(tag) + '</span>')
+    .join('') + '</div>';
+}
+
+export function emptyState(iconName, title, text = '', actionHtml = '') {
+  return (
+    '<div class="empty">' +
+    '<div class="empty-icon">' + icon(iconName) + '</div>' +
+    '<div class="empty-title">' + esc(title) + '</div>' +
+    (text ? '<div class="empty-text">' + esc(text) + '</div>' : '') +
+    actionHtml +
+    '</div>'
+  );
+}
+
+export function errorState(message, retry = true) {
+  return emptyState(
+    'alert',
+    '加载失败',
+    message || '请稍后再试',
+    retry ? '<button class="btn btn-primary" type="button" data-retry>重试</button>' : '',
+  );
+}
+
+export function skeletonCards(count = 6) {
+  let out = '<div class="card-grid">';
+  for (let i = 0; i < count; i += 1) {
+    out += '<div><div class="skeleton skeleton-cover"></div>' +
+      '<div class="skeleton skeleton-title"></div>' +
+      '<div class="skeleton skeleton-meta"></div></div>';
+  }
+  return out + '</div>';
+}
+
+export function skeletonRows(count = 8) {
+  let out = '<div class="track-list">';
+  for (let i = 0; i < count; i += 1) {
+    out += '<div class="skeleton skeleton-row"></div>';
+  }
+  return out + '</div>';
+}
+
+export function albumMetaLine(album) {
+  const bits = [];
+  bits.push(albumTypeLabel(album.album_type));
+  if (album.release_date) bits.push(album.release_date);
+  if (album.score) bits.push('评分 ' + album.score);
+  if (album.track_count) bits.push(album.track_count + ' 首');
+  if (album.view_count) bits.push(album.view_count + ' 次播放');
+  return bits.join(' · ');
+}
+
+export { artistNames, trackArtists };

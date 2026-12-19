@@ -1,0 +1,80 @@
+"""媒体：封面、头像、音频的转发与签名链接。
+
+后端开启 allow_guest=false 后，媒体需要 Bearer 令牌或 exp/sig 签名链接；
+这里统一带上会话令牌，两种模式下都能取到文件。
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from ..client import BackendUnavailable, MediaError
+from ..errors import ApiProblem
+from .base import Context
+
+FORWARD_HEADERS = (
+    "content-type",
+    "content-length",
+    "content-range",
+    "accept-ranges",
+    "etag",
+    "last-modified",
+)
+
+
+def safe_relative_path(raw: str) -> str:
+    """只允许 /media/ 下的相对路径，拒绝 .. 与分隔符穿越。"""
+    relative = (raw or "").strip().strip("/")
+    if not relative:
+        raise ApiProblem(404, "文件不存在")
+    segments = relative.split("/")
+    if any(segment in ("", ".", "..") for segment in segments):
+        raise ApiProblem(404, "文件不存在")
+    if "\\" in relative or "\r" in relative or "\n" in relative:
+        raise ApiProblem(404, "文件不存在")
+    return relative
+
+
+def open_stream(
+    ctx: Context,
+    relative_path: str,
+    *,
+    range_header: str | None,
+    method: str,
+    query: dict[str, str] | None = None,
+):
+    """向后端发起媒体请求，返回带状态码与响应头的流。"""
+    try:
+        return ctx.backend.open_media(
+            relative_path,
+            range_header=range_header,
+            method=method,
+            token=ctx.fresh_token(),
+            client_ip=ctx.client_ip,
+            query=query,
+        )
+    except MediaError as exc:
+        headers: dict[str, str] = {}
+        content_range = exc.headers.get("content-range")
+        if content_range:
+            headers["Content-Range"] = content_range
+        raise ApiProblem(
+            exc.status,
+            exc.payload.get("message") or "媒体不可用",
+            headers=headers,
+        ) from exc
+    except BackendUnavailable as exc:
+        raise ApiProblem(503, "后端不可达，暂时无法读取媒体") from exc
+
+
+def media_link(ctx: Context, path: str) -> dict[str, Any]:
+    """换取媒体短期签名链接（后端关闭游客访问时需要）。"""
+    target = (path or "").strip()
+    if not target.startswith("/media/") or ".." in target or "?" in target or "#" in target:
+        raise ApiProblem(422, "path 必须是以 /media/ 开头的相对路径")
+    return ctx.json("POST", "/media/link", json_body={"path": target}) or {}
+
+
+def audio_link(ctx: Context, track_id: int) -> dict[str, Any]:
+    """换取歌曲音频签名链接；外部音源原样返回。"""
+    return ctx.json("POST", f"/tracks/{track_id}/audio-link") or {}
