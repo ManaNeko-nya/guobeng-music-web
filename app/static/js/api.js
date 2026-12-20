@@ -21,7 +21,7 @@ function buildHeaders(extra = {}) {
 }
 
 export async function request(path, options = {}) {
-  const { method = 'GET', body, headers } = options;
+  const { method = 'GET', body, headers, timeoutMs = 0 } = options;
   const init = {
     method,
     credentials: 'same-origin',
@@ -32,14 +32,28 @@ export async function request(path, options = {}) {
     init.body = JSON.stringify(body);
   }
 
+  // 客户端也要有超时：请求卡住时给出看得懂的错误，
+  // 而不是让界面一直停在"处理中"。
+  const controller = timeoutMs > 0 ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+  if (controller) init.signal = controller.signal;
+
   let response;
+  let text;
   try {
     response = await fetch(path, init);
+    // 响应体也要在超时范围内：只等响应头的话，
+    // 服务端把头发出就不动了，页面还是会一直转圈。
+    text = await response.text();
   } catch (error) {
+    if (controller?.signal.aborted) {
+      throw new ApiError(0, '请求超时，请稍后重试', null);
+    }
     throw new ApiError(0, '无法连接前端服务', null);
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 
-  const text = await response.text();
   let payload = null;
   if (text) {
     try {
@@ -63,8 +77,8 @@ export async function request(path, options = {}) {
   return payload;
 }
 
-export const get = (path) => request(path);
-export const post = (path, body) => request(path, { method: 'POST', body });
+export const get = (path, options) => request(path, options);
+export const post = (path, body, options) => request(path, { ...options, method: 'POST', body });
 export const patch = (path, body) => request(path, { method: 'PATCH', body });
 export const put = (path, body) => request(path, { method: 'PUT', body });
 export const del = (path) => request(path, { method: 'DELETE' });
@@ -126,13 +140,18 @@ function uploadRaw(url, file, fields, onProgress) {
 
 /* ------------------------------ 接口清单 ------------------------------ */
 
+// 登录/注册要验密码哈希，后端偶发慢到几十秒；客户端留足余量再放弃。
+const AUTH_TIMEOUT_MS = 150000;
+
 export const api = {
   bootstrap: () => get('/api/bootstrap'),
   health: () => get('/api/health'),
 
   auth: {
-    login: (account, password) => post('/api/auth/login', { account, password }),
-    register: (payload) => post('/api/auth/register', payload),
+    login: (account, password) =>
+      post('/api/auth/login', { account, password }, { timeoutMs: AUTH_TIMEOUT_MS }),
+    register: (payload) =>
+      post('/api/auth/register', payload, { timeoutMs: AUTH_TIMEOUT_MS }),
     logout: (all = false) => post('/api/auth/logout', { all }),
     session: () => get('/api/auth/session'),
     updateProfile: (payload) => patch('/api/auth/profile', payload),

@@ -20,6 +20,7 @@ DEFAULT_CONFIG: dict[str, object] = {
     "port": 8080,
     "session_ttl_hours": 12,
     "request_timeout_sec": 30,
+    "login_timeout_sec": 120,
     "media_timeout_sec": 600,
     "max_upload_mb": 1024,
     "cookie_secure": False,
@@ -36,6 +37,7 @@ ENV_MAP = {
     "host": "MW_HOST",
     "port": "MW_PORT",
     "session_ttl_hours": "MW_SESSION_TTL_HOURS",
+    "login_timeout_sec": "MW_LOGIN_TIMEOUT_SEC",
     "max_upload_mb": "MW_MAX_UPLOAD_MB",
     "backend_ca_file": "MW_BACKEND_CA_FILE",
     "backend_verify_ssl": "MW_BACKEND_VERIFY_SSL",
@@ -53,6 +55,7 @@ class Config:
     port: int = int(DEFAULT_CONFIG["port"])
     session_ttl_hours: float = float(DEFAULT_CONFIG["session_ttl_hours"])
     request_timeout_sec: float = float(DEFAULT_CONFIG["request_timeout_sec"])
+    login_timeout_sec: float = float(DEFAULT_CONFIG["login_timeout_sec"])
     media_timeout_sec: float = float(DEFAULT_CONFIG["media_timeout_sec"])
     max_upload_mb: int = int(DEFAULT_CONFIG["max_upload_mb"])
     cookie_secure: bool = False
@@ -75,12 +78,17 @@ class Config:
             raise ConfigError("port 必须在 1-65535 之间")
         if self.session_ttl_hours <= 0:
             raise ConfigError("session_ttl_hours 必须大于 0")
+        if self.request_timeout_sec <= 0:
+            raise ConfigError("request_timeout_sec 必须大于 0")
+        if self.login_timeout_sec <= 0:
+            raise ConfigError("login_timeout_sec 必须大于 0")
         if not 1 <= int(self.max_upload_mb) <= 1024:
             raise ConfigError("max_upload_mb 必须在 1-1024 之间（后端单文件上限 1GB）")
         self.port = int(self.port)
         self.max_upload_mb = int(self.max_upload_mb)
         self.session_ttl_hours = float(self.session_ttl_hours)
         self.request_timeout_sec = float(self.request_timeout_sec)
+        self.login_timeout_sec = float(self.login_timeout_sec)
         self.media_timeout_sec = float(self.media_timeout_sec)
         self.cookie_secure = bool(self.cookie_secure)
         self.open_browser = bool(self.open_browser)

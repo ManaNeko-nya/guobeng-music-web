@@ -151,12 +151,18 @@ def create_app(cfg: Config) -> Flask:
     @app.errorhandler(BackendUnavailable)
     def handle_unavailable(exc: BackendUnavailable):
         log.error("后端不可达：%s", exc)
+        detail = str(exc)
+        # 超时和连不上要分开说：前者后端往往只是慢，登录可能已经在后端完成。
+        if "timed out" in detail or "timeout" in detail.lower():
+            message = f"后端 {cfg.backend_url} 响应超时，请稍后重试"
+        else:
+            message = f"无法连接后端 {cfg.backend_url}，请确认服务已启动或修改 config.json"
         return (
             jsonify(
                 failure(
                     503,
-                    f"无法连接后端 {cfg.backend_url}，请确认服务已启动或修改 config.json",
-                    {"backend_url": cfg.backend_url, "detail": str(exc)[:300]},
+                    message,
+                    {"backend_url": cfg.backend_url, "detail": detail[:300]},
                 )
             ),
             503,

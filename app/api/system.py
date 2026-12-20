@@ -43,7 +43,11 @@ def bootstrap():
     last_login = None
     if context.session is not None:
         try:
-            me = context.json("GET", "/users/me")
+            me = context.json(
+                "GET",
+                "/users/me",
+                timeout=context.backend.cfg.login_timeout_sec,
+            )
             last_login = (me or {}).get("last_login_at")
         except ApiProblem as exc:
             if exc.status == 401:

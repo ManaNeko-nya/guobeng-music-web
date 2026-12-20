@@ -18,11 +18,14 @@ def login(ctx: Context, account: str, password: str) -> dict[str, Any]:
     account = (account or "").strip()
     if not account or not password:
         raise ApiProblem(422, "请输入账号和密码")
+    # 登录要验密码哈希，后端偶发几十秒；这里给单独的长时间预算，
+    # 免得普通请求的 30 秒超时会把一次成功的登录判成失败。
     data = ctx.json(
         "POST",
         "/auth/login",
         auth=False,
         json_body={"account": account, "password": password},
+        timeout=ctx.backend.cfg.login_timeout_sec,
     ) or {}
     tokens = data.get("tokens") or {}
     if not tokens.get("access_token") or not tokens.get("refresh_token"):
@@ -48,7 +51,14 @@ def register(ctx: Context, username: str, password: str, nickname: str = "") -> 
     payload: dict[str, Any] = {"username": username, "password": password}
     if nickname.strip():
         payload["nickname"] = nickname.strip()
-    data = ctx.json("POST", "/auth/register", auth=False, json_body=payload) or {}
+    # 注册同样要写库+发令牌，给登录一样的时间预算。
+    data = ctx.json(
+        "POST",
+        "/auth/register",
+        auth=False,
+        json_body=payload,
+        timeout=ctx.backend.cfg.login_timeout_sec,
+    ) or {}
     tokens = data.get("tokens") or {}
     if not tokens.get("access_token") or not tokens.get("refresh_token"):
         raise ApiProblem(502, "后端注册响应缺少令牌")
