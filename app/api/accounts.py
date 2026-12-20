@@ -1,11 +1,11 @@
-"""账号相关接口。"""
+"""账号相关接口：令牌由浏览器保存，这里只做转发。"""
 
 from __future__ import annotations
 
 from flask import Blueprint
 
 from ..services import accounts
-from .helpers import attach_cookie, body, clear_cookie, ctx, ok, require_session
+from .helpers import body, ctx, ok, require_login
 
 bp = Blueprint("accounts", __name__)
 
@@ -14,11 +14,11 @@ bp = Blueprint("accounts", __name__)
 def login():
     payload = body()
     result = accounts.login(ctx(), payload.get("account"), payload.get("password"))
-    response = ok(
-        {"user": result["user"], "expires_in": result["expires_in"], "csrf": result["csrf"]}
-    )
-    attach_cookie(response, result["session"])
-    return response
+    return ok({
+        "user": result["user"],
+        "tokens": result["tokens"],
+        "expires_in": result["expires_in"],
+    })
 
 
 @bp.post("/api/auth/register")
@@ -30,46 +30,45 @@ def register():
         payload.get("password"),
         payload.get("nickname") or "",
     )
-    response = ok(
-        {"user": result["user"], "expires_in": result["expires_in"], "csrf": result["csrf"]}
-    )
-    attach_cookie(response, result["session"])
-    return response
+    return ok({
+        "user": result["user"],
+        "tokens": result["tokens"],
+        "expires_in": result["expires_in"],
+    })
+
+
+@bp.post("/api/auth/refresh")
+def refresh():
+    """浏览器用保存的 refresh token 换新令牌；无需访问令牌。"""
+    payload = body()
+    return ok(accounts.refresh(ctx(), payload.get("refresh_token")))
 
 
 @bp.post("/api/auth/logout")
 def logout():
-    require_session()
-    result = accounts.logout(ctx(), bool(body().get("all")))
-    response = ok(result)
-    clear_cookie(response)
-    return response
+    require_login()
+    payload = body()
+    return ok(accounts.logout(ctx(), bool(payload.get("all")), payload.get("refresh_token")))
 
 
 @bp.get("/api/auth/session")
 def session_info():
-    session = require_session()
+    require_login()
     user = accounts.current_user(ctx())
-    return ok({"user": user, "csrf": session.csrf, "last_login_at": user.get("last_login_at")})
+    return ok({"user": user, "last_login_at": user.get("last_login_at")})
 
 
 @bp.patch("/api/auth/profile")
 def update_profile():
-    require_session()
-    user = accounts.update_profile(ctx(), body())
-    return ok(user)
+    require_login()
+    return ok(accounts.update_profile(ctx(), body()))
 
 
 @bp.post("/api/auth/password")
 def change_password():
-    require_session()
+    require_login()
     payload = body()
-    result = accounts.change_password(
-        ctx(), payload.get("old_password"), payload.get("new_password")
-    )
-    response = ok(result)
-    clear_cookie(response)
-    return response
+    return ok(accounts.change_password(ctx(), payload.get("old_password"), payload.get("new_password")))
 
 
 @bp.get("/api/auth/users/<uuid>")

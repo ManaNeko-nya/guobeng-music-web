@@ -18,12 +18,10 @@ DEFAULT_CONFIG: dict[str, object] = {
     "backend_url": "http://127.0.0.1:8000",
     "host": "0.0.0.0",
     "port": 8080,
-    "session_ttl_hours": 12,
     "request_timeout_sec": 30,
     "login_timeout_sec": 120,
     "media_timeout_sec": 600,
     "max_upload_mb": 1024,
-    "cookie_secure": False,
     "trusted_proxies": [],
     "open_browser": False,
     "backend_ca_file": "",
@@ -36,7 +34,6 @@ ENV_MAP = {
     "backend_url": "MW_BACKEND_URL",
     "host": "MW_HOST",
     "port": "MW_PORT",
-    "session_ttl_hours": "MW_SESSION_TTL_HOURS",
     "login_timeout_sec": "MW_LOGIN_TIMEOUT_SEC",
     "max_upload_mb": "MW_MAX_UPLOAD_MB",
     "backend_ca_file": "MW_BACKEND_CA_FILE",
@@ -53,12 +50,10 @@ class Config:
     backend_url: str = str(DEFAULT_CONFIG["backend_url"])
     host: str = str(DEFAULT_CONFIG["host"])
     port: int = int(DEFAULT_CONFIG["port"])
-    session_ttl_hours: float = float(DEFAULT_CONFIG["session_ttl_hours"])
     request_timeout_sec: float = float(DEFAULT_CONFIG["request_timeout_sec"])
     login_timeout_sec: float = float(DEFAULT_CONFIG["login_timeout_sec"])
     media_timeout_sec: float = float(DEFAULT_CONFIG["media_timeout_sec"])
     max_upload_mb: int = int(DEFAULT_CONFIG["max_upload_mb"])
-    cookie_secure: bool = False
     trusted_proxies: list[str] = field(default_factory=list)
     open_browser: bool = False
     backend_ca_file: str = ""
@@ -76,8 +71,6 @@ class Config:
         self.backend_base = self.backend_url.rstrip("/")
         if not 1 <= int(self.port) <= 65535:
             raise ConfigError("port 必须在 1-65535 之间")
-        if self.session_ttl_hours <= 0:
-            raise ConfigError("session_ttl_hours 必须大于 0")
         if self.request_timeout_sec <= 0:
             raise ConfigError("request_timeout_sec 必须大于 0")
         if self.login_timeout_sec <= 0:
@@ -86,11 +79,9 @@ class Config:
             raise ConfigError("max_upload_mb 必须在 1-1024 之间（后端单文件上限 1GB）")
         self.port = int(self.port)
         self.max_upload_mb = int(self.max_upload_mb)
-        self.session_ttl_hours = float(self.session_ttl_hours)
         self.request_timeout_sec = float(self.request_timeout_sec)
         self.login_timeout_sec = float(self.login_timeout_sec)
         self.media_timeout_sec = float(self.media_timeout_sec)
-        self.cookie_secure = bool(self.cookie_secure)
         self.open_browser = bool(self.open_browser)
         self.backend_ca_file = str(self.backend_ca_file or "").strip()
         self.backend_verify_ssl = bool(self.backend_verify_ssl)
@@ -109,10 +100,6 @@ class Config:
     @property
     def max_upload_bytes(self) -> int:
         return self.max_upload_mb * 1024 * 1024
-
-    @property
-    def session_ttl_seconds(self) -> int:
-        return int(self.session_ttl_hours * 3600)
 
     def api_url(self, path: str) -> str:
         """业务接口前缀在 /api/v1 下。"""

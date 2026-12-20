@@ -1,9 +1,8 @@
 // 登录与注册。
 
 import { api } from '../api.js';
-import { navigate } from '../app.js';
 import { esc } from '../dom.js';
-import { applyLoginSession, refreshSession } from '../session.js';
+import { applyLoginResult, refreshSession } from '../session.js';
 import {
   clearFormError,
   handleError,
@@ -26,7 +25,6 @@ export async function authView(container, ctx) {
       '</div>' +
       '<form data-form="auth">' +
         '<div class="form-error"></div>' +
-        '<div class="hint"></div>' +
         (mode === 'register' ? registerFields() : loginFields()) +
         '<button class="btn btn-primary btn-block" type="submit">' +
           (mode === 'register' ? '注册' : '登录') +
@@ -42,7 +40,6 @@ export async function authView(container, ctx) {
   container.replaceChildren(root);
 
   const form = root.querySelector('[data-form="auth"]');
-  const hint = root.querySelector('.hint');
   form?.addEventListener('submit', async (event) => {
     event.preventDefault();
     clearFormError(form);
@@ -69,16 +66,7 @@ export async function authView(container, ctx) {
     }
 
     const button = form.querySelector('button[type="submit"]');
-    const label = button.textContent;
     button.disabled = true;
-    button.textContent = mode === 'login' ? '登录中…' : '注册中…';
-    // 后端验密码偶尔要几十秒，超过 3 秒就说明一下，
-    // 免得以为界面卡死去刷新（刷新会丢掉这次登录）。
-    const hintTimer = setTimeout(() => {
-      if (hint) {
-        hint.textContent = '后端正在校验密码，可能需要十几秒，请耐心等待（此时刷新页面会丢失本次登录）';
-      }
-    }, 3000);
     try {
       const result = mode === 'login'
         ? await api.auth.login(account, password)
@@ -87,26 +75,15 @@ export async function authView(container, ctx) {
             password,
             nickname: form.querySelector('[name="nickname"]').value.trim(),
           });
-      // 登录响应已带 user + csrf：先落会话并立刻回主页，bootstrap 放后台刷新。
-      applyLoginSession(result);
+      // 令牌落在浏览器（localStorage），随后用新令牌刷新启动信息。
+      applyLoginResult(result);
+      await refreshSession();
       toast(mode === 'login' ? '登录成功' : '注册成功');
-      // 用路由自己的 navigate：hash 没变时它会直接重新渲染，
-      // 不会出现"登录成功却还停在登录页"的情况。
-      navigate('/');
-      refreshSession().catch((error) => console.warn('后台刷新启动信息失败', error));
+      location.hash = '#/';
     } catch (error) {
       // 错误显示在表单顶部，不再重复弹提示条。
-      const message = handleError(error, { silent: true });
-      setFormError(
-        form,
-        error?.status === 503
-          ? message + '；如果这次登录已在后端完成，刷新页面就能看到登录状态'
-          : message,
-      );
+      setFormError(form, handleError(error, { silent: true }));
     } finally {
-      clearTimeout(hintTimer);
-      if (hint) hint.textContent = '';
-      button.textContent = label;
       button.disabled = false;
     }
   });

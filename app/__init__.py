@@ -1,22 +1,19 @@
 """Flask 应用装配。
 
-浏览器只与这个进程通信；访问令牌留在服务端，不写进任何前端存储。
+前端服务不保存登录状态：令牌由浏览器持有，通过 Authorization 头透传给后端。
 """
 
 from __future__ import annotations
 
 import logging
-import os
 from flask import Flask, jsonify, request, send_from_directory
 
 from .client import BackendClient, BackendUnavailable
 from .config import APP_NAME, APP_VERSION, Config
 from .errors import ApiProblem, failure
-from .security import resolve_client_ip, sign, verify
+from .security import resolve_client_ip
 from .services.base import Context
-from .sessions import Session, SessionStore
 
-COOKIE_NAME = "mw_session"
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 JSON_LIMIT = 4 * 1024 * 1024
 
@@ -29,26 +26,21 @@ def create_app(cfg: Config) -> Flask:
     app.config["JSON_SORT_KEYS"] = False
 
     backend = BackendClient(cfg)
-    store = SessionStore(cfg.session_ttl_seconds)
-    secret = os.urandom(32)
 
     app.extensions["musicweb"] = {
         "cfg": cfg,
         "backend": backend,
-        "store": store,
-        "secret": secret,
     }
 
     # --------------------------- 请求上下文 ---------------------------
 
-    def current_session() -> Session | None:
-        raw = request.cookies.get(COOKIE_NAME)
-        if not raw or "." not in raw:
-            return None
-        sid, signature = raw.rsplit(".", 1)
-        if not sid or not verify(sid, signature, secret):
-            return None
-        return store.get(sid)
+    def current_token() -> str | None:
+        """浏览器放在 Authorization: Bearer <token> 里的访问令牌。"""
+        header = request.headers.get("authorization", "")
+        if header.lower().startswith("bearer "):
+            token = header[7:].strip()
+            return token or None
+        return None
 
     def client_ip() -> str:
         peer = request.remote_addr or "unknown"
@@ -61,39 +53,12 @@ def create_app(cfg: Config) -> Flask:
     def build_context() -> Context:
         return Context(
             backend,
-            store,
-            session=current_session(),
+            token=current_token(),
             client_ip=client_ip(),
             user_agent=request.headers.get("user-agent", ""),
         )
 
-    def require_session() -> Session:
-        session = current_session()
-        if session is None:
-            raise ApiProblem(401, "请先登录")
-        return session
-
-    def attach_cookie(response, session: Session):
-        secure = cfg.cookie_secure or request.is_secure
-        response.set_cookie(
-            COOKIE_NAME,
-            f"{session.sid}.{sign(session.sid, secret)}",
-            max_age=cfg.session_ttl_seconds,
-            httponly=True,
-            samesite="Lax",
-            secure=secure,
-            path="/",
-        )
-        return response
-
-    def clear_cookie(response):
-        response.delete_cookie(COOKIE_NAME, path="/")
-        return response
-
     app.extensions["musicweb"]["context"] = build_context
-    app.extensions["musicweb"]["require_session"] = require_session
-    app.extensions["musicweb"]["attach_cookie"] = attach_cookie
-    app.extensions["musicweb"]["clear_cookie"] = clear_cookie
 
     # --------------------------- 请求钩子 ---------------------------
 
@@ -110,11 +75,6 @@ def create_app(cfg: Config) -> Flask:
                 return jsonify(failure(403, "拒绝跨站请求")), 403
         if request.headers.get("x-requested-with") != "XMLHttpRequest":
             return jsonify(failure(403, "缺少 X-Requested-With 请求头")), 403
-        session = current_session()
-        if session is not None:
-            token = request.headers.get("x-csrf-token", "")
-            if not token or token != session.csrf:
-                return jsonify(failure(403, "页面状态已失效，请刷新后重试")), 403
         return None
 
     @app.after_request

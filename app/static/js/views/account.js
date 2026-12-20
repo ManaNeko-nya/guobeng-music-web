@@ -10,7 +10,7 @@ import { esc } from '../dom.js';
 import { formatDate, roleLabel } from '../format.js';
 import { state } from '../store.js';
 import { pickImage } from '../dialogs.js';
-import { endSession, refreshSession } from '../session.js';
+import { endSession, forgetSession, refreshSession } from '../session.js';
 import {
   clearFormError,
   confirmDialog,
@@ -205,7 +205,8 @@ async function renderOwn(container, ctx) {
     try {
       await api.auth.changePassword(oldPassword, newPassword);
       toast('密码已修改，请重新登录');
-      await endSession();
+      // 后端已吊销全部 refresh token，本地令牌直接丢弃，不再调用退出接口。
+      await forgetSession();
       location.hash = '#/login';
     } catch (error) {
       handleError(error);

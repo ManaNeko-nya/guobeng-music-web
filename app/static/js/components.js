@@ -22,10 +22,11 @@ export function mediaUrl(url) {
 }
 
 export function coverHtml(url, alt, options = {}) {
-  const { round = false, size = '', className = '' } = options;
+  const { round = false, size = '', className = '', eager = false } = options;
   const src = mediaUrl(url);
   const image = src
-    ? '<img src="' + esc(src) + '" alt="' + esc(alt || '') + '" loading="lazy" decoding="async">'
+    ? '<img src="' + esc(src) + '" alt="' + esc(alt || '') + '"' +
+      (eager ? '' : ' loading="lazy"') + ' decoding="async">'
     : '';
   const letter = src
     ? '<span class="cover-letter" hidden>' + esc(initials(alt)) + '</span>'

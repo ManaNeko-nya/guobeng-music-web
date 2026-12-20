@@ -15,27 +15,14 @@ def ctx() -> Context:
     return current_app.extensions["musicweb"]["context"]()
 
 
-def require_session():
-    """要求已登录，否则抛出 401。"""
-    return current_app.extensions["musicweb"]["require_session"]()
-
-
 def require_login():
-    """要求存在会话，否则抛出 401。所有需要登录的接口统一走这里。"""
+    """要求请求带有浏览器保存的访问令牌，否则抛出 401。"""
     from ..errors import ApiProblem
 
-    session = ctx().session
-    if session is None:
+    token = ctx().token
+    if not token:
         raise ApiProblem(401, "请先登录")
-    return session
-
-
-def attach_cookie(response, session):
-    return current_app.extensions["musicweb"]["attach_cookie"](response, session)
-
-
-def clear_cookie(response):
-    return current_app.extensions["musicweb"]["clear_cookie"](response)
+    return token
 
 
 def ok(data: Any = None, status: int = 200):

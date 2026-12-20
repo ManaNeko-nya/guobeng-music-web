@@ -45,7 +45,7 @@ def upload_image(ctx: Context, kind: str, storage) -> dict[str, Any]:
         raise ApiProblem(422, "只支持 jpg / png / webp / gif / bmp 图片")
     response = ctx.backend.upload(
         f"/files/upload?kind={kind}",
-        token=ctx.session.access_token,
+        token=ctx.token,
         fields=[],
         file_obj=stream,
         file_size=size,
@@ -87,7 +87,7 @@ def upload_album_track(ctx: Context, album_id: int, storage, meta: dict[str, Any
 
     response = ctx.backend.upload(
         f"/albums/{album_id}/tracks/upload",
-        token=ctx.session.access_token,
+        token=ctx.token,
         fields=fields,
         file_obj=stream,
         file_size=size,
@@ -116,7 +116,7 @@ def upload_track_audio(ctx: Context, track_id: int, storage, meta: dict[str, Any
 
     response = ctx.backend.upload(
         f"/tracks/{track_id}/audio",
-        token=ctx.session.access_token,
+        token=ctx.token,
         fields=fields,
         file_obj=stream,
         file_size=size,

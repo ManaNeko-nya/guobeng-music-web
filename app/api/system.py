@@ -23,8 +23,8 @@ def bootstrap():
     gated = False
     health_data = None
     backend_error = None
+    token = context.token
     try:
-        token = context.session.access_token if context.session else None
         health = context.backend.health(token=token, client_ip=context.client_ip)
         if health.status == 200 and health.payload.get("code") == 0:
             backend_ok = True
@@ -41,7 +41,7 @@ def bootstrap():
 
     me = None
     last_login = None
-    if context.session is not None:
+    if token:
         try:
             me = context.json(
                 "GET",
@@ -58,8 +58,8 @@ def bootstrap():
     return ok(
         {
             "session": (
-                {"user": me, "csrf": context.session.csrf, "last_login_at": last_login}
-                if context.session is not None and me is not None
+                {"user": me, "last_login_at": last_login}
+                if me is not None
                 else None
             ),
             "client": {"ip": context.client_ip, "local": is_local_ip(context.client_ip)},
@@ -74,7 +74,6 @@ def bootstrap():
                 "name": APP_NAME,
                 "version": APP_VERSION,
                 "max_upload_mb": cfg.max_upload_mb,
-                "session_ttl_hours": cfg.session_ttl_hours,
             },
             "limits": {"image_mb": 10, "audio_mb": cfg.max_upload_mb},
         }
@@ -85,8 +84,7 @@ def bootstrap():
 def health():
     """后端健康检查；登录后管理员可以看到版本与曲库规模。"""
     context = ctx()
-    token = context.session.access_token if context.session else None
-    response = context.backend.health(token=token, client_ip=context.client_ip)
+    response = context.backend.health(token=context.token, client_ip=context.client_ip)
     payload = response.payload
     body = payload.get("data") if isinstance(payload, dict) else None
     return ok(body)

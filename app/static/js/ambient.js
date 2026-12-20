@@ -1,82 +1,82 @@
-// 封面主色：播放栏与播放页的背景跟着当前歌曲的封面走。
-// 封面走的是同源 /api/media/...，可以直接画进 canvas 取像素，不需要后端配合。
+// 封面取色（对齐鸿蒙端 ArtworkColor / Theme）：
+// 取 64×64 平均色，再按 playerBaseColorFor 压暗或提亮成播放条/播放页的底色，
+// 前景色按底色亮度在深墨与白之间切换。迷你条与全屏浮层套同一套变量，颜色一致。
 
 import { mediaUrl } from './components.js';
 
 const cache = new Map();
 const tokens = new WeakMap();
 
-const FALLBACK = { r: 30, g: 30, b: 30 };
+const FALLBACK = { r: 20, g: 22, b: 27 };
 const WHITE = { r: 255, g: 255, b: 255 };
 const BLACK = { r: 0, g: 0, b: 0 };
+const DARK_INK = { r: 20, g: 22, b: 27 };
 
-const AMBIENT_VARS = [
+const VARS = [
   '--ambient',
-  '--ambient-deep',
   '--ambient-ink',
+  '--ambient-ink-strong',
   '--ambient-ink-dim',
   '--ambient-ink-faint',
-  '--ambient-ink-soft',
   '--ambient-ink-ghost',
-  '--ambient-veil',
-  '--ambient-veil-deep',
+  '--ambient-ink-soft',
+  '--ambient-track',
+  '--ambient-border',
   '--ambient-shadow',
 ];
 
-function toCss(color, alpha) {
-  if (alpha === undefined) {
-    return 'rgb(' + color.r + ', ' + color.g + ', ' + color.b + ')';
-  }
+function css(color, alpha) {
+  if (alpha === undefined) return 'rgb(' + color.r + ', ' + color.g + ', ' + color.b + ')';
   return 'rgba(' + color.r + ', ' + color.g + ', ' + color.b + ', ' + alpha + ')';
 }
 
-function mix(base, target, amount) {
+function mix(from, to, amount) {
+  const f = Math.min(Math.max(amount, 0), 1);
   return {
-    r: Math.round(base.r + (target.r - base.r) * amount),
-    g: Math.round(base.g + (target.g - base.g) * amount),
-    b: Math.round(base.b + (target.b - base.b) * amount),
+    r: Math.round(from.r + (to.r - from.r) * f),
+    g: Math.round(from.g + (to.g - from.g) * f),
+    b: Math.round(from.b + (to.b - from.b) * f),
   };
 }
 
-/** WCAG 相对亮度：决定背景上的字该用深色还是浅色。 */
+function srgbToLinear(value) {
+  const v = value / 255;
+  return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+}
+
+/** WCAG 相对亮度（与鸿蒙端 luminance() 同式）。 */
 function luminance(color) {
-  const channel = (value) => {
-    const v = value / 255;
-    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
-  };
-  return 0.2126 * channel(color.r) + 0.7152 * channel(color.g) + 0.0722 * channel(color.b);
+  return 0.2126 * srgbToLinear(color.r) + 0.7152 * srgbToLinear(color.g) + 0.0722 * srgbToLinear(color.b);
 }
 
-/** 主色：像素按 16 级分桶统计，占比最高的那一桶就是封面的代表色。 */
-function dominantColor(pixels) {
-  const buckets = new Map();
+/** 鸿蒙端 Theme.playerBaseColorFor：深色封面压暗，浅色封面提亮。 */
+function baseColorFor(color) {
+  const lum = luminance(color);
+  if (lum > 0.35) {
+    const amount = 0.2 + 0.45 * Math.min(Math.max((lum - 0.35) / 0.65, 0), 1);
+    return mix(color, WHITE, amount);
+  }
+  const depth = Math.min(Math.max((lum - 0.05) / 0.3, 0), 1);
+  return mix(color, BLACK, 0.42 + 0.18 * depth);
+}
+
+function averageOf(pixels) {
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  let count = 0;
   for (const pixel of pixels) {
-    const key = (pixel.r >> 4) + ',' + (pixel.g >> 4) + ',' + (pixel.b >> 4);
-    const bucket = buckets.get(key);
-    if (bucket) {
-      bucket.r += pixel.r;
-      bucket.g += pixel.g;
-      bucket.b += pixel.b;
-      bucket.count += 1;
-    } else {
-      buckets.set(key, { r: pixel.r, g: pixel.g, b: pixel.b, count: 1 });
-    }
+    r += pixel.r;
+    g += pixel.g;
+    b += pixel.b;
+    count += 1;
   }
-  let best = null;
-  for (const bucket of buckets.values()) {
-    if (!best || bucket.count > best.count) best = bucket;
-  }
-  if (!best) return FALLBACK;
-  return {
-    r: Math.round(best.r / best.count),
-    g: Math.round(best.g / best.count),
-    b: Math.round(best.b / best.count),
-  };
+  if (!count) return null;
+  return { r: Math.round(r / count), g: Math.round(g / count), b: Math.round(b / count) };
 }
 
-/** 取封面上的主色；取不到就返回 null。 */
 function sample(image) {
-  const size = 32;
+  const size = 64;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -89,8 +89,7 @@ function sample(image) {
     if (data[index + 3] < 128) continue;
     pixels.push({ r: data[index], g: data[index + 1], b: data[index + 2] });
   }
-  if (!pixels.length) return null;
-  return dominantColor(pixels);
+  return averageOf(pixels);
 }
 
 function loadColor(url) {
@@ -101,7 +100,7 @@ function loadColor(url) {
       try {
         resolve(sample(image));
       } catch (error) {
-        // 跨域封面会污染画布，读不到像素就放弃取色。
+        console.warn('封面取色失败，使用默认底色', error);
         resolve(null);
       }
     };
@@ -112,23 +111,21 @@ function loadColor(url) {
   return promise;
 }
 
-/** 由底色推出一整套 CSS 变量：底色、深一档底色、前景色、遮罩与投影。 */
+/** 由平均色推出整组 CSS 变量（底色、前景、弱色、轨道、阴影）。 */
 export function paletteFor(base) {
-  const light = luminance(base) > 0.42;
-  const ink = light ? { r: 26, g: 26, b: 30 } : { r: 243, g: 244, b: 246 };
-  const veil = light ? WHITE : BLACK;
+  const light = luminance(base) > 0.45;
+  const ink = light ? DARK_INK : WHITE;
   return {
-    '--ambient': toCss(base),
-    '--ambient-deep': toCss(mix(base, BLACK, light ? 0.14 : 0.3)),
-    '--ambient-ink': toCss(ink),
-    '--ambient-ink-dim': toCss(ink, 0.72),
-    '--ambient-ink-faint': toCss(ink, 0.44),
-    // 背景用色要更淡：弱色是给文字用的，当背景会太重。
-    '--ambient-ink-soft': toCss(ink, 0.2),
-    '--ambient-ink-ghost': toCss(ink, 0.1),
-    '--ambient-veil': toCss(veil, light ? 0.5 : 0.55),
-    '--ambient-veil-deep': toCss(veil, light ? 0.74 : 0.86),
-    '--ambient-shadow': toCss(BLACK, light ? 0.16 : 0.5),
+    '--ambient': css(base),
+    '--ambient-ink': css(ink),
+    '--ambient-ink-strong': css(ink, 0.92),
+    '--ambient-ink-dim': css(ink, 0.68),
+    '--ambient-ink-faint': css(ink, 0.46),
+    '--ambient-ink-ghost': css(ink, 0.12),
+    '--ambient-ink-soft': css(ink, 0.20),
+    '--ambient-track': css(ink, 0.18),
+    '--ambient-border': css(ink, 0.12),
+    '--ambient-shadow': light ? 'rgba(0, 0, 0, 0.28)' : 'rgba(0, 0, 0, 0.55)',
   };
 }
 
@@ -139,8 +136,8 @@ function apply(element, palette) {
 }
 
 /**
- * 给容器套上当前封面的主色。
- * 取色是异步的，换歌时旧的结果会被丢弃；没有封面就退回主题默认色。
+ * 把封面主色套到容器上（迷你播放条、全屏播放卡片各调用一次）。
+ * 取色是异步的；换歌后旧结果按 token 丢弃，没有封面就退回主题默认色。
  */
 export function applyAmbient(element, coverUrl) {
   if (!element) return;
@@ -148,11 +145,11 @@ export function applyAmbient(element, coverUrl) {
   tokens.set(element, token);
   const url = coverUrl ? mediaUrl(coverUrl) : '';
   if (!url) {
-    for (const name of AMBIENT_VARS) element.style.removeProperty(name);
+    for (const name of VARS) element.style.removeProperty(name);
     return;
   }
   loadColor(url).then((color) => {
-    if (!color || tokens.get(element) !== token) return;
-    apply(element, paletteFor(color));
+    if (tokens.get(element) !== token) return;
+    apply(element, paletteFor(baseColorFor(color || FALLBACK)));
   });
 }

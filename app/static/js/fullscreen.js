@@ -2,18 +2,18 @@
 // 只有这里维护浮层的状态与事件，其它模块只调用 fullscreen.open() / close()。
 
 import { applyAmbient } from './ambient.js';
-import { coverHtml, mediaUrl } from './components.js';
+import { coverHtml } from './components.js';
+import { openComments } from './comments.js';
 import { icon } from './icons.js';
 import { artistNames, formatDuration } from './format.js';
 import { on } from './store.js';
-import { player, openQueue } from './player.js';
+import { modeIcon, modeLabel, player, openQueue } from './player.js';
 import { openTrackMenu } from './tracklist.js';
 import { LyricsPanel } from './lyrics.js';
 import { toast } from './ui.js';
 
 const root = document.getElementById('player-overlay');
 const els = {
-  bg: document.getElementById('overlay-bg'),
   head: document.getElementById('overlay-head'),
   collapse: document.getElementById('overlay-collapse'),
   more: document.getElementById('overlay-more'),
@@ -30,6 +30,7 @@ const els = {
   prev: document.getElementById('overlay-prev'),
   toggle: document.getElementById('overlay-toggle'),
   next: document.getElementById('overlay-next'),
+  comments: document.getElementById('overlay-comments'),
   queue: document.getElementById('overlay-queue'),
   mode: document.getElementById('overlay-mode'),
 };
@@ -46,10 +47,7 @@ function renderTrack() {
   const track = player.current;
   if (!track) return;
   const cover = track.album?.cover_url || '';
-  els.bg.style.backgroundImage = cover
-    ? 'url("' + mediaUrl(cover).replace(/"/g, '%22') + '")'
-    : '';
-  // 播放页背景跟封面主色，文字颜色按底色明暗自动切换。
+  // 与迷你播放条同一套封面主色变量，展开前后背景一致。
   applyAmbient(root, cover);
   els.cover.innerHTML = coverHtml(cover, track.title);
   els.title.textContent = track.title;
@@ -76,7 +74,9 @@ function renderProgress() {
 }
 
 function renderMode() {
-  els.mode.innerHTML = icon(player.mode === 'shuffle' ? 'shuffle' : player.mode === 'repeat-one' ? 'repeatOne' : 'repeat');
+  els.mode.innerHTML = icon(modeIcon(player.mode));
+  els.mode.setAttribute('aria-label', modeLabel(player.mode));
+  els.mode.title = modeLabel(player.mode);
 }
 
 function seekRatio(event) {
@@ -140,8 +140,14 @@ function initEvents() {
   els.toggle.addEventListener('click', () => player.toggle());
   els.prev.addEventListener('click', () => player.previous());
   els.next.addEventListener('click', () => player.next());
+  els.comments.addEventListener('click', () => {
+    if (player.current) openComments(player.current);
+  });
   els.queue.addEventListener('click', openQueue);
-  els.mode.addEventListener('click', () => player.cycleMode());
+  els.mode.addEventListener('click', () => {
+    player.cycleMode();
+    renderMode();
+  });
   els.more.addEventListener('click', (event) => {
     if (player.current) openTrackMenu(event.currentTarget, player.current);
   });

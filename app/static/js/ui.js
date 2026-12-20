@@ -1,6 +1,7 @@
 // 交互原语：提示条、弹窗、确认框、浮层菜单、错误处理。
 // 这些是全局能力，只在这里实现一次。
 
+import { removeActiveAccount } from './auth.js';
 import { esc } from './dom.js';
 import { icon } from './icons.js';
 import { clearSession, emit, isLoggedIn } from './store.js';
@@ -301,11 +302,17 @@ export function handleError(error, options = {}) {
   if (status === 401) {
     // 后端开了游客门禁时，未登录访问任何接口都是 401，别误报成"登录过期"。
     const wasLoggedIn = isLoggedIn();
+    if (wasLoggedIn) removeActiveAccount();
     clearSession();
     if (!silent) {
       toast(wasLoggedIn ? '登录已过期，请重新登录' : '请先登录后再操作', 'warn');
     }
     emit('session:expired');
+    return message;
+  }
+  if (status === 403 && /页面状态已失效/.test(message)) {
+    // 旧会话页面缓存了过期状态时给出明确提示。
+    toast('页面状态已失效，请刷新后重试', 'warn');
     return message;
   }
   if (status === 0) {

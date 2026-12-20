@@ -1,4 +1,7 @@
-"""账号：登录、注册、资料、密码、公开主页。"""
+"""账号：登录、注册、刷新、登出、资料、密码、公开主页。
+
+令牌由浏览器保存；这里只做后端转发与参数校验，不落地任何会话。
+"""
 
 from __future__ import annotations
 
@@ -14,6 +17,17 @@ log = logging.getLogger("musicweb")
 MAX_BIO = 2000
 
 
+def _tokens_of(data: dict[str, Any]) -> dict[str, Any]:
+    tokens = data.get("tokens") or {}
+    if not tokens.get("access_token") or not tokens.get("refresh_token"):
+        raise ApiProblem(502, "后端响应缺少令牌")
+    return {
+        "access_token": tokens["access_token"],
+        "refresh_token": tokens["refresh_token"],
+        "expires_in": tokens.get("expires_in") or 1800,
+    }
+
+
 def login(ctx: Context, account: str, password: str) -> dict[str, Any]:
     account = (account or "").strip()
     if not account or not password:
@@ -27,21 +41,8 @@ def login(ctx: Context, account: str, password: str) -> dict[str, Any]:
         json_body={"account": account, "password": password},
         timeout=ctx.backend.cfg.login_timeout_sec,
     ) or {}
-    tokens = data.get("tokens") or {}
-    if not tokens.get("access_token") or not tokens.get("refresh_token"):
-        raise ApiProblem(502, "后端登录响应缺少令牌")
-    session = ctx.store.create(
-        user=data.get("user") or {},
-        tokens=tokens,
-        ip=ctx.client_ip,
-        user_agent=ctx.user_agent,
-    )
-    return {
-        "user": data.get("user"),
-        "expires_in": tokens.get("expires_in"),
-        "csrf": session.csrf,
-        "session": session,
-    }
+    tokens = _tokens_of(data)
+    return {"user": data.get("user"), "tokens": tokens, "expires_in": tokens["expires_in"]}
 
 
 def register(ctx: Context, username: str, password: str, nickname: str = "") -> dict[str, Any]:
@@ -59,57 +60,48 @@ def register(ctx: Context, username: str, password: str, nickname: str = "") -> 
         json_body=payload,
         timeout=ctx.backend.cfg.login_timeout_sec,
     ) or {}
-    tokens = data.get("tokens") or {}
-    if not tokens.get("access_token") or not tokens.get("refresh_token"):
-        raise ApiProblem(502, "后端注册响应缺少令牌")
-    session = ctx.store.create(
-        user=data.get("user") or {},
-        tokens=tokens,
-        ip=ctx.client_ip,
-        user_agent=ctx.user_agent,
-    )
-    return {
-        "user": data.get("user"),
-        "expires_in": tokens.get("expires_in"),
-        "csrf": session.csrf,
-        "session": session,
-    }
+    tokens = _tokens_of(data)
+    return {"user": data.get("user"), "tokens": tokens, "expires_in": tokens["expires_in"]}
 
 
-def logout(ctx: Context, all_devices: bool = False) -> dict[str, Any]:
-    """退出登录；后端不可达时也要清掉本地会话。"""
-    session = ctx.session
-    if session is None:
-        return {"logged_out": True, "revoked": 0, "backend_error": None}
+def refresh(ctx: Context, refresh_token: str) -> dict[str, Any]:
+    """用浏览器保存的 refresh token 换取新令牌（后端会轮换 refresh token）。"""
+    token = str(refresh_token or "").strip()
+    if not token:
+        raise ApiProblem(401, "缺少刷新令牌，请重新登录")
+    data = ctx.json(
+        "POST",
+        "/auth/refresh",
+        auth=False,
+        json_body={"refresh_token": token},
+    ) or {}
+    return _tokens_of({"tokens": data})
 
+
+def logout(ctx: Context, all_devices: bool, refresh_token: str | None) -> dict[str, Any]:
+    """退出登录；后端不可达时也要让浏览器清掉本地令牌。"""
     revoked = 0
     backend_error: str | None = None
     try:
         if all_devices:
             response = ctx.call("POST", "/auth/logout-all")
         else:
-            response = ctx.call(
-                "POST",
-                "/auth/logout",
-                json_body={"refresh_token": session.refresh_token},
-            )
+            body: dict[str, Any] = {}
+            if refresh_token:
+                body["refresh_token"] = refresh_token
+            response = ctx.call("POST", "/auth/logout", json_body=body)
         if response.status == 200 and response.payload.get("code") == 0:
             revoked = (response.payload.get("data") or {}).get("revoked", 0)
-        else:
+        elif response.status != 401:
             backend_error = response.payload.get("message")
     except Exception as exc:  # noqa: BLE001 - 后端不可达也要本地退出
         backend_error = str(exc)
-        log.warning("登出时后端不可达，仍清除本地会话：%s", exc)
-
-    ctx.store.delete(session.sid)
+        log.warning("登出时后端不可达，仍清除浏览器令牌：%s", exc)
     return {"logged_out": True, "revoked": revoked, "backend_error": backend_error}
 
 
 def current_user(ctx: Context) -> dict[str, Any]:
-    user = ctx.json("GET", "/users/me") or {}
-    if ctx.session is not None:
-        ctx.session.user = user
-    return user
+    return ctx.json("GET", "/users/me") or {}
 
 
 def update_profile(ctx: Context, payload: dict[str, Any]) -> dict[str, Any]:
@@ -125,10 +117,7 @@ def update_profile(ctx: Context, payload: dict[str, Any]) -> dict[str, Any]:
         body["avatar_url"] = None if avatar is None else str(avatar).strip()
     if not body:
         raise ApiProblem(422, "没有需要更新的字段")
-    user = ctx.json("PATCH", "/users/me", content=_json(body), content_type="application/json") or {}
-    if ctx.session is not None:
-        ctx.session.user = user
-    return user
+    return ctx.json("PATCH", "/users/me", content=_json(body), content_type="application/json") or {}
 
 
 def change_password(ctx: Context, old_password: str, new_password: str) -> dict[str, Any]:
@@ -139,9 +128,7 @@ def change_password(ctx: Context, old_password: str, new_password: str) -> dict[
         "/users/me/password",
         json_body={"old_password": old_password, "new_password": new_password},
     ) or {}
-    # 后端会吊销该用户全部 refresh token，前端同步退出。
-    if ctx.session is not None:
-        ctx.store.delete(ctx.session.sid)
+    # 后端会吊销该用户全部 refresh token，浏览器需清掉本地令牌重新登录。
     return {"changed": bool(result.get("changed", True)), "logged_out": True}
 
 

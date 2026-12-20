@@ -3,7 +3,6 @@
 export const state = {
   boot: null,
   me: null,
-  csrf: null,
   lists: [],
   listsLoaded: false,
   favoriteIds: new Set(),
@@ -48,23 +47,9 @@ export function canManage(ownerId) {
   return Boolean(ownerId) && ownerId === state.me.id;
 }
 
-/** 登录/注册成功后立即写入会话，不依赖额外的 bootstrap 往返。 */
-export function applySession(user, csrf) {
-  state.me = user || null;
-  state.csrf = csrf || null;
-  state.backendOk = true;
-  if (!state.me) {
-    state.lists = [];
-    state.listsLoaded = false;
-    state.favoriteIds.clear();
-  }
-  return state.me;
-}
-
 export function applyBootstrap(boot) {
   state.boot = boot || null;
   state.me = boot?.session?.user || null;
-  state.csrf = boot?.session?.csrf || null;
   state.backendOk = Boolean(boot?.backend?.ok);
   if (!state.me) {
     state.lists = [];
@@ -76,7 +61,6 @@ export function applyBootstrap(boot) {
 
 export function clearSession() {
   state.me = null;
-  state.csrf = null;
   state.lists = [];
   state.listsLoaded = false;
   state.favoriteIds.clear();

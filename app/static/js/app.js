@@ -2,6 +2,7 @@
 // 视图只负责渲染内容，所有通用外壳都在这里统一维护。
 
 import { api } from './api.js';
+import { endSession, listAccounts, switchAccount } from './session.js';
 import { applyBootstrap, clearSession, isAdmin, isLoggedIn, on, state } from './store.js';
 import { roleLabel } from './format.js';
 import { avatarHtml, emptyState } from './components.js';
@@ -166,10 +167,30 @@ function renderTopbar() {
   topbarRight.innerHTML = pill + themeButton + user;
 
   topbarRight.querySelector('[data-user-menu]')?.addEventListener('click', (event) => {
+    // 多账户：浏览器里保存的其他账户可直接切换，令牌不用重新登录。
+    const others = state.me
+      ? listAccounts().filter((item) => String(item.id) !== String(state.me.id))
+      : [];
+    const accountItems = others.slice(0, 6).map((item) => ({
+      label: '切换到 ' + (item.user?.nickname || item.user?.username || item.id),
+      icon: 'user',
+      onClick: async () => {
+        try {
+          await switchAccount(item.id);
+          renderShell();
+          toast('已切换账号');
+        } catch (error) {
+          handleError(error);
+        }
+      },
+    }));
     showMenu(event.currentTarget, [
       { label: '账号与安全', icon: 'user', onClick: () => navigate('/me') },
       { label: '作品管理', icon: 'upload', onClick: () => navigate('/manage') },
       ...(isAdmin() ? [{ label: '系统控制台', icon: 'shield', onClick: () => navigate('/admin') }] : []),
+      { divider: true },
+      ...accountItems,
+      { label: '登录其他账号', icon: 'plus', onClick: () => navigate('/login') },
       { divider: true },
       { label: '退出登录', icon: 'logout', danger: true, onClick: logout },
     ]);
@@ -328,13 +349,12 @@ async function route() {
 
 async function logout() {
   try {
-    await api.auth.logout(false);
+    await endSession(false);
   } catch (error) {
     console.warn(error);
   }
-  clearSession();
   renderShell();
-  toast('已退出登录');
+  toast(state.me ? '已退出当前账号，切换到下一个保存的账号' : '已退出登录');
   navigate('/');
 }
 

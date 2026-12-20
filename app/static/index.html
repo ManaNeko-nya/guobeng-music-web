@@ -44,57 +44,50 @@
     </div>
 
     <div class="player" id="player" hidden>
-      <div class="player-left">
-        <button class="player-cover" id="player-cover" type="button" aria-label="展开播放页" title="展开播放页"></button>
-        <div class="player-meta">
-          <div class="player-title" id="player-title">未在播放</div>
-          <div class="player-artist" id="player-artist"></div>
-        </div>
-        <button class="icon-btn" id="player-heart" type="button" aria-label="收藏当前歌曲">
-          <span data-icon="heart"></span>
-        </button>
+      <div class="player-progress" id="seek" role="slider" aria-label="播放进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
+        <div class="player-progress-fill" id="seek-fill"></div>
       </div>
-
-      <div class="player-center">
-        <div class="player-controls">
-          <button class="icon-btn" id="mode-shuffle" type="button" aria-label="随机播放">
-            <span data-icon="shuffle"></span>
-          </button>
-          <button class="icon-btn" id="btn-prev" type="button" aria-label="上一首">
-            <span data-icon="prev"></span>
-          </button>
-          <button class="play-btn" id="btn-play" type="button" aria-label="播放">
-            <span data-icon="play"></span>
-          </button>
-          <button class="icon-btn" id="btn-next" type="button" aria-label="下一首">
-            <span data-icon="next"></span>
-          </button>
-          <button class="icon-btn" id="mode-repeat" type="button" aria-label="循环模式">
-            <span data-icon="repeat"></span>
-          </button>
-        </div>
-        <div class="player-timeline">
-          <span class="time" id="time-cur">0:00</span>
-          <div class="seek" id="seek" role="slider" aria-label="播放进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
-            <div class="seek-track"><div class="seek-fill" id="seek-fill"></div></div>
-            <div class="seek-thumb" id="seek-thumb"></div>
+      <div class="player-row">
+        <div class="player-left">
+          <button class="player-cover" id="player-cover" type="button" aria-label="展开播放页" title="展开播放页"></button>
+          <div class="player-meta">
+            <div class="player-title" id="player-title">未在播放</div>
+            <div class="player-artist" id="player-artist"></div>
           </div>
-          <span class="time" id="time-dur">0:00</span>
         </div>
-      </div>
 
-      <div class="player-right">
-        <button class="icon-btn" id="btn-queue" type="button" aria-label="播放队列">
-          <span data-icon="queue"></span>
-        </button>
-        <div class="volume">
-          <button class="icon-btn" id="btn-mute" type="button" aria-label="静音">
-            <span data-icon="volume"></span>
+        <div class="player-center">
+          <div class="player-controls">
+            <button class="icon-btn" id="btn-prev" type="button" aria-label="上一首" title="上一首">
+              <span data-icon="prev"></span>
+            </button>
+            <button class="play-btn" id="btn-play" type="button" aria-label="播放" title="播放/暂停">
+              <span data-icon="play"></span>
+            </button>
+            <button class="icon-btn" id="btn-next" type="button" aria-label="下一首" title="下一首">
+              <span data-icon="next"></span>
+            </button>
+          </div>
+        </div>
+
+        <div class="player-right">
+          <button class="icon-btn" id="btn-mode" type="button" aria-label="顺序播放" title="顺序播放">
+            <span data-icon="orderPlay"></span>
           </button>
-          <div class="volume-track" id="volume-track" role="slider" tabindex="0"
-               aria-label="音量" aria-valuemin="0" aria-valuemax="100" aria-valuenow="80">
-            <div class="volume-fill" id="volume-fill"></div>
-            <div class="volume-thumb" id="volume-thumb"></div>
+          <button class="icon-btn" id="player-heart" type="button" aria-label="收藏当前歌曲" title="收藏">
+            <span data-icon="heart"></span>
+          </button>
+          <button class="icon-btn" id="btn-queue" type="button" aria-label="播放队列" title="播放队列">
+            <span data-icon="queue"></span>
+          </button>
+          <div class="volume">
+            <button class="icon-btn" id="btn-mute" type="button" aria-label="静音" title="静音">
+              <span data-icon="volume"></span>
+            </button>
+            <div class="volume-track" id="volume-track" role="slider" tabindex="0" aria-label="音量" aria-valuemin="0" aria-valuemax="100" aria-valuenow="80">
+              <div class="volume-fill" id="volume-fill"></div>
+              <div class="volume-thumb" id="volume-thumb"></div>
+            </div>
           </div>
         </div>
       </div>
@@ -104,7 +97,6 @@
 
   <!-- 全局播放卡片：常驻 DOM，展开/收起用 transform 做无缝动画 -->
   <div class="player-overlay" id="player-overlay" hidden aria-hidden="true">
-    <div class="player-overlay-bg" id="overlay-bg"></div>
     <div class="player-overlay-inner">
       <div class="overlay-head" id="overlay-head">
         <button class="icon-btn" id="overlay-collapse" type="button" aria-label="收起" title="收起">
@@ -140,8 +132,9 @@
           <button class="icon-btn" id="overlay-next" type="button" aria-label="下一首" title="下一首"><span data-icon="next"></span></button>
         </div>
         <div class="overlay-actions">
+          <button class="icon-btn" id="overlay-comments" type="button" aria-label="评论" title="评论"><span data-icon="comment"></span></button>
           <button class="icon-btn" id="overlay-queue" type="button" aria-label="播放队列" title="播放队列"><span data-icon="queue"></span></button>
-          <button class="icon-btn" id="overlay-mode" type="button" aria-label="播放模式" title="播放模式"><span data-icon="repeat"></span></button>
+          <button class="icon-btn" id="overlay-mode" type="button" aria-label="播放模式" title="播放模式"><span data-icon="orderPlay"></span></button>
         </div>
       </div>
     </div>

@@ -2,6 +2,7 @@
 // 各页面共用这一份实现，页面只负责把列表渲染出来。
 
 import { api } from './api.js';
+import { openComments } from './comments.js';
 import { canManage, isLoggedIn, state } from './store.js';
 import { player, toggleFavorite } from './player.js';
 import { confirmDialog, handleError, showMenu, toast } from './ui.js';
@@ -76,6 +77,11 @@ export function openTrackMenu(anchor, track, options = {}) {
     label: '查看歌词',
     icon: 'lyrics',
     onClick: () => openLyricsEditor({ track, onDone: () => onChange?.(track) }),
+  });
+  items.push({
+    label: '查看评论',
+    icon: 'comment',
+    onClick: () => openComments(track),
   });
   if (owned) {
     items.push({ divider: true });

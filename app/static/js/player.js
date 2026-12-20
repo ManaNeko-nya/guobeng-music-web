@@ -7,7 +7,7 @@ import { state, emit, isFavorite, isLoggedIn } from './store.js';
 import { coverHtml, mediaUrl } from './components.js';
 import { esc } from './dom.js';
 import { icon } from './icons.js';
-import { artistNames, formatDuration } from './format.js';
+import { artistNames } from './format.js';
 import { handleError, openModal, toast } from './ui.js';
 
 const audio = document.getElementById('audio');
@@ -21,13 +21,9 @@ const els = {
   play: document.getElementById('btn-play'),
   prev: document.getElementById('btn-prev'),
   next: document.getElementById('btn-next'),
-  shuffle: document.getElementById('mode-shuffle'),
-  repeat: document.getElementById('mode-repeat'),
+  mode: document.getElementById('btn-mode'),
   seek: document.getElementById('seek'),
   fill: document.getElementById('seek-fill'),
-  thumb: document.getElementById('seek-thumb'),
-  cur: document.getElementById('time-cur'),
-  dur: document.getElementById('time-dur'),
   mute: document.getElementById('btn-mute'),
   volTrack: document.getElementById('volume-track'),
   volFill: document.getElementById('volume-fill'),
@@ -36,16 +32,42 @@ const els = {
 
 // 只在播放状态真正变化时重绘播放键图标，避免 timeupdate 高频替换节点吃掉点击。
 let lastPlayState = null;
-// 换歌时才重新取封面主色，同一首歌反复 render 不重复取色。
+// 换歌时才重新取封面主色。
 let ambientTrackId = null;
 
-const MODES = ['order', 'shuffle', 'repeat-one'];
+const MODES = ['order', 'loop-list', 'loop-one', 'shuffle'];
+const MODE_LABELS = {
+  order: '顺序播放',
+  'loop-list': '列表循环',
+  'loop-one': '单曲循环',
+  shuffle: '随机播放',
+};
+const MODE_ICONS = {
+  order: 'orderPlay',
+  'loop-list': 'repeat',
+  'loop-one': 'repeatOne',
+  shuffle: 'shuffle',
+};
+
+function normalizeMode(value) {
+  if (value === 'repeat-one') return 'loop-one';
+  if (value === 'repeat') return 'loop-list';
+  return MODES.includes(value) ? value : 'order';
+}
+
+export function modeLabel(mode) {
+  return MODE_LABELS[mode] || MODE_LABELS.order;
+}
+
+export function modeIcon(mode) {
+  return MODE_ICONS[mode] || MODE_ICONS.order;
+}
 
 const player = {
   queue: [],
   index: -1,
   context: '',
-  mode: 'order',
+  mode: normalizeMode(localStorage.getItem('mw_mode')),
   volume: Number(localStorage.getItem('mw_volume') || 0.8),
   muted: false,
   order: [],
@@ -136,7 +158,7 @@ const player = {
 
   next(userAction = true) {
     if (!this.queue.length) return;
-    if (this.mode === 'repeat-one' && !userAction) {
+    if (this.mode === 'loop-one' && !userAction) {
       audio.currentTime = 0;
       audio.play().catch(() => {});
       return;
@@ -145,7 +167,7 @@ const player = {
       ? this.pickShuffle()
       : this.index + 1;
     if (nextIndex >= this.queue.length) {
-      if (this.mode === 'repeat') {
+      if (this.mode === 'loop-list') {
         this.load(0, true);
         return;
       }
@@ -232,7 +254,6 @@ const player = {
     els.heart.classList.toggle('is-active', isFavorite(track.id));
     if (ambientTrackId !== track.id) {
       ambientTrackId = track.id;
-      // 播放条背景跟着封面主色走，文字颜色按底色明暗自动切换。
       applyAmbient(bar, track.album?.cover_url);
     }
     renderMode();
@@ -247,9 +268,6 @@ const player = {
     const current = audio.currentTime || 0;
     const ratio = duration > 0 ? Math.min(1, current / duration) : 0;
     els.fill.style.width = (ratio * 100).toFixed(2) + '%';
-    els.thumb.style.left = (ratio * 100).toFixed(2) + '%';
-    els.cur.textContent = formatDuration(current);
-    els.dur.textContent = formatDuration(duration);
     els.seek.setAttribute('aria-valuenow', String(Math.round(ratio * 100)));
     const playing = player.playing;
     if (playing !== lastPlayState) {
@@ -269,9 +287,9 @@ const player = {
 };
 
 function renderMode() {
-  els.shuffle.classList.toggle('is-active', player.mode === 'shuffle');
-  els.repeat.classList.toggle('is-active', player.mode !== 'order');
-  els.repeat.innerHTML = icon(player.mode === 'repeat-one' ? 'repeatOne' : 'repeat');
+  els.mode.innerHTML = icon(modeIcon(player.mode));
+  els.mode.setAttribute('aria-label', modeLabel(player.mode));
+  els.mode.title = modeLabel(player.mode);
 }
 
 /* ------------------------------ 收藏 ------------------------------ */
@@ -366,8 +384,7 @@ export function initPlayer() {
   els.play.addEventListener('click', () => player.toggle());
   els.prev.addEventListener('click', () => player.previous());
   els.next.addEventListener('click', () => player.next());
-  els.shuffle.addEventListener('click', () => player.cycleMode());
-  els.repeat.addEventListener('click', () => player.cycleMode());
+  els.mode.addEventListener('click', () => player.cycleMode());
   els.mute.addEventListener('click', () => player.toggleMute());
   els.heart.addEventListener('click', () => {
     if (player.current) toggleFavorite(player.current.id);
@@ -396,7 +413,7 @@ export function initPlayer() {
     els.seek.releasePointerCapture?.(event.pointerId);
   });
 
-  // 音量条要能拖着走：按下即定位，按住继续跟手，松开结束。
+  // 音量条：按下即定位，按住拖拽跟手，松开结束；方向键微调。
   const volRatio = (event) => {
     const rect = els.volTrack.getBoundingClientRect();
     const x = (event.touches ? event.touches[0].clientX : event.clientX) - rect.left;

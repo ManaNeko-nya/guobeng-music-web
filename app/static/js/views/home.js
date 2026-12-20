@@ -6,7 +6,6 @@ import {
   albumMetaLine,
   coverHtml,
   emptyState,
-  mediaUrl,
   sectionHead,
   skeletonCards,
   trackTile,
@@ -119,9 +118,24 @@ export async function homeView(container) {
       index = next;
       const album = featured[index];
       banner.dataset.albumId = album.id;
-      coverEl.innerHTML = coverHtml(album.cover_url, album.title);
-      backdropEl.style.backgroundImage = album.cover_url
-        ? 'url("' + mediaUrl(album.cover_url).replace(/"/g, '%22') + '")'
+      // 头图是首屏大图：不走懒加载/异步解码，失败立刻重试一次，再失败退回首字母。
+      coverEl.innerHTML = coverHtml(album.cover_url, album.title, { eager: true });
+      const img = coverEl.querySelector('img');
+      const src = img?.getAttribute('src');
+      if (img && src) {
+        img.addEventListener('error', () => {
+          if (img.dataset.retried) {
+            img.hidden = true;
+            const letter = coverEl.querySelector('.cover-letter');
+            if (letter) letter.hidden = false;
+            return;
+          }
+          img.dataset.retried = '1';
+          img.src = src + (src.includes('?') ? '&' : '?') + 'retry=' + Date.now();
+        });
+      }
+      backdropEl.style.backgroundImage = src
+        ? 'url("' + src.replace(/"/g, '%22') + '")'
         : '';
       titleEl.textContent = album.title;
       metaEl.textContent = albumMetaLine(album);

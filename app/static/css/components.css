@@ -767,3 +767,54 @@ a.chip:hover { background: var(--surface-hover); color: var(--text); }
 @media (prefers-reduced-motion: reduce) {
   * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+/* ------------------------------ 评论区 ------------------------------ */
+
+.comments { display: flex; flex-direction: column; gap: var(--sp-2); }
+.comments-list { display: flex; flex-direction: column; }
+.comments-state {
+  padding: var(--sp-7) var(--sp-3);
+  text-align: center;
+  color: var(--text-faint);
+  font-size: var(--fs-sm);
+}
+.comment-item {
+  display: flex;
+  gap: var(--sp-3);
+  padding: var(--sp-3) 0;
+  border-bottom: 1px solid var(--border);
+}
+.comment-item:last-child { border-bottom: none; }
+.comment-main { flex: 1; min-width: 0; }
+.comment-meta { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.comment-author { font-size: var(--fs-md); font-weight: var(--fw-title); color: var(--text); }
+.comment-time { font-size: var(--fs-xs); color: var(--text-faint); }
+.comment-delete { margin-left: auto; font-size: var(--fs-xs); }
+.comment-content {
+  margin-top: 2px;
+  font-size: var(--fs-md);
+  color: var(--text-dim);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.comment-replies {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+  padding-left: var(--sp-3);
+  border-left: 2px solid var(--border);
+}
+.comment-reply { font-size: var(--fs-sm); color: var(--text-dim); line-height: 1.55; }
+.comment-reply-author { margin-right: 6px; font-weight: var(--fw-title); color: var(--text); }
+.comments-more { align-self: center; }
+.comment-form { display: flex; align-items: flex-end; gap: var(--sp-2); width: 100%; }
+.comment-input {
+  flex: 1;
+  min-height: 46px;
+  max-height: 140px;
+  font-family: var(--font);
+  font-size: var(--fs-md);
+}
+.comment-login-hint { margin: 0; }

@@ -1,7 +1,13 @@
 // API 客户端：所有后端调用的唯一入口。
 // 接口地址只在这里出现一次，页面不直接拼 URL。
 
-import { state } from './store.js';
+import {
+  activeAccount,
+  getAccessToken,
+  isExpiring,
+  removeActiveAccount,
+  updateActiveTokens,
+} from './auth.js';
 
 export class ApiError extends Error {
   constructor(status, message, data = null, retryAfter = '') {
@@ -14,44 +20,106 @@ export class ApiError extends Error {
   }
 }
 
+const AUTH_PATHS = /^\/api\/auth\/(login|register|refresh)$/;
+
 function buildHeaders(extra = {}) {
   const result = { 'X-Requested-With': 'XMLHttpRequest', ...extra };
-  if (state.csrf) result['X-CSRF-Token'] = state.csrf;
+  const token = getAccessToken();
+  if (token) result.Authorization = 'Bearer ' + token;
   return result;
+}
+
+let refreshing = null;
+
+/**
+ * 用当前账户保存的 refresh token 换新令牌；并发请求共用同一次刷新。
+ * 只有令牌被后端明确拒绝才移除账户，网络抖动保留令牌待下次重试。
+ */
+export function refreshAccessToken() {
+  if (refreshing) return refreshing;
+  const account = activeAccount();
+  if (!account?.refreshToken) return Promise.resolve(false);
+  refreshing = (async () => {
+    try {
+      const response = await fetch('/api/auth/refresh', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        body: JSON.stringify({ refresh_token: account.refreshToken }),
+      });
+      const payload = await response.json().catch(() => null);
+      const tokens = payload && payload.code === 0 ? payload.data : null;
+      if (response.ok && tokens?.access_token) {
+        updateActiveTokens(tokens);
+        return true;
+      }
+      if (response.status === 401 || response.status === 403 || response.status === 422) {
+        removeActiveAccount();
+      }
+      return false;
+    } catch (error) {
+      console.error('刷新令牌失败', error);
+      return false;
+    } finally {
+      refreshing = null;
+    }
+  })();
+  return refreshing;
+}
+
+async function ensureTokenFresh() {
+  const account = activeAccount();
+  if (account?.refreshToken && isExpiring(account)) {
+    await refreshAccessToken();
+  }
 }
 
 export async function request(path, options = {}) {
   const { method = 'GET', body, headers, timeoutMs = 0 } = options;
-  const init = {
-    method,
-    credentials: 'same-origin',
-    headers: buildHeaders(headers),
-  };
-  if (body !== undefined) {
-    init.headers['Content-Type'] = 'application/json';
-    init.body = JSON.stringify(body);
-  }
+  const skipRefresh = AUTH_PATHS.test(path);
+  if (!skipRefresh) await ensureTokenFresh();
 
-  // 客户端也要有超时：请求卡住时给出看得懂的错误，
-  // 而不是让界面一直停在"处理中"。
-  const controller = timeoutMs > 0 ? new AbortController() : null;
-  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
-  if (controller) init.signal = controller.signal;
-
-  let response;
-  let text;
-  try {
-    response = await fetch(path, init);
-    // 响应体也要在超时范围内：只等响应头的话，
-    // 服务端把头发出就不动了，页面还是会一直转圈。
-    text = await response.text();
-  } catch (error) {
-    if (controller?.signal.aborted) {
-      throw new ApiError(0, '请求超时，请稍后重试', null);
+  const attempt = async () => {
+    const init = {
+      method,
+      credentials: 'same-origin',
+      headers: buildHeaders(headers),
+    };
+    if (body !== undefined) {
+      init.headers['Content-Type'] = 'application/json';
+      init.body = JSON.stringify(body);
     }
-    throw new ApiError(0, '无法连接前端服务', null);
-  } finally {
-    if (timer) clearTimeout(timer);
+
+    // 客户端也要有超时：请求卡住时给出看得懂的错误，
+    // 而不是让界面一直停在"处理中"。
+    const controller = timeoutMs > 0 ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+    if (controller) init.signal = controller.signal;
+
+    try {
+      const response = await fetch(path, init);
+      // 响应体也要在超时范围内：只等响应头的话，
+      // 服务端把头发出就不动了，页面还是会一直转圈。
+      const text = await response.text();
+      return { response, text };
+    } catch (error) {
+      if (controller?.signal.aborted) {
+        throw new ApiError(0, '请求超时，请稍后重试', null);
+      }
+      throw new ApiError(0, '无法连接前端服务', null);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  };
+
+  let { response, text } = await attempt();
+  if (response.status === 401 && !skipRefresh && activeAccount()?.refreshToken) {
+    if (await refreshAccessToken()) {
+      ({ response, text } = await attempt());
+    }
   }
 
   let payload = null;
@@ -95,7 +163,8 @@ export function qs(params = {}) {
 
 /* ------------------------------ 上传 ------------------------------ */
 
-function uploadRaw(url, file, fields, onProgress) {
+async function uploadRaw(url, file, fields, onProgress) {
+  await ensureTokenFresh();
   return new Promise((resolve, reject) => {
     const form = new FormData();
     form.append('file', file, file.name || 'upload.bin');
@@ -106,7 +175,6 @@ function uploadRaw(url, file, fields, onProgress) {
 
     const xhr = new XMLHttpRequest();
     xhr.open('POST', url);
-    xhr.withCredentials = true;
     const headers = buildHeaders();
     delete headers['Content-Type'];
     for (const [key, value] of Object.entries(headers)) xhr.setRequestHeader(key, value);
@@ -152,7 +220,8 @@ export const api = {
       post('/api/auth/login', { account, password }, { timeoutMs: AUTH_TIMEOUT_MS }),
     register: (payload) =>
       post('/api/auth/register', payload, { timeoutMs: AUTH_TIMEOUT_MS }),
-    logout: (all = false) => post('/api/auth/logout', { all }),
+    logout: (all = false, refreshToken = '') =>
+      post('/api/auth/logout', { all, refresh_token: refreshToken }),
     session: () => get('/api/auth/session'),
     updateProfile: (payload) => patch('/api/auth/profile', payload),
     changePassword: (oldPassword, newPassword) =>
