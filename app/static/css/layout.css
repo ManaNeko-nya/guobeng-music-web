@@ -477,9 +477,11 @@
   align-items: center;
   gap: var(--sp-4);
   padding: 0 var(--sp-5);
-  background: var(--player-bg);
-  border-top: 1px solid var(--border);
-  box-shadow: var(--shadow-2);
+  /* 背景是当前封面的主色；没有封面时退回主题默认色。 */
+  background: linear-gradient(180deg, var(--ambient, var(--player-bg)), var(--ambient-deep, var(--player-bg)));
+  border-top: 1px solid var(--ambient-shadow, var(--border));
+  box-shadow: 0 -14px 34px var(--ambient-shadow, rgba(0, 0, 0, 0.45));
+  transition: background var(--fast), box-shadow var(--fast);
 }
 
 .player-left {
@@ -496,6 +498,7 @@
   background: var(--cover-placeholder);
   flex: none;
   cursor: pointer;
+  box-shadow: 0 6px 18px var(--ambient-shadow, rgba(0, 0, 0, 0.45));
   transition: opacity var(--fast);
 }
 .player-cover:hover { opacity: 0.86; }
@@ -506,13 +509,14 @@
   max-width: 100%;
   font-size: var(--fs-md);
   font-weight: var(--fw-title);
+  color: var(--ambient-ink, var(--text));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .player-artist {
   font-size: var(--fs-xs);
-  color: var(--text-faint);
+  color: var(--ambient-ink-faint, var(--text-faint));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -551,7 +555,7 @@
 }
 .time {
   font-size: var(--fs-xs);
-  color: var(--text-faint);
+  color: var(--ambient-ink-faint, var(--text-faint));
   font-variant-numeric: tabular-nums;
   min-width: 34px;
   text-align: center;
@@ -568,14 +572,14 @@
   width: 100%;
   height: 4px;
   border-radius: 0;
-  background: var(--surface-3);
+  background: var(--ambient-ink-faint, var(--surface-3));
   overflow: hidden;
 }
 .seek-fill {
   height: 100%;
   width: 0;
   border-radius: 0;
-  background: var(--text);
+  background: var(--ambient-ink, var(--text));
 }
 .seek-thumb {
   position: absolute;
@@ -585,7 +589,7 @@
   height: 11px;
   margin-left: -5px;
   border-radius: var(--r-full);
-  background: var(--text);
+  background: var(--ambient-ink, var(--text));
   transform: translateY(-50%) scale(0);
   transition: transform var(--fast);
 }
@@ -597,24 +601,56 @@
   justify-content: flex-end;
   gap: var(--sp-1);
 }
+.player .icon-btn { color: var(--ambient-ink-dim, var(--text-dim)); }
+.player .icon-btn:hover {
+  background: var(--ambient-ink-soft, var(--surface-3));
+  color: var(--ambient-ink, var(--text));
+}
 .volume {
   display: flex;
   align-items: center;
   gap: 6px;
 }
+/* 音量条：轨道保持细，命中区加高才拖得动；滑块常驻可见。 */
 .volume-track {
-  width: 76px;
-  height: 4px;
-  border-radius: 0;
-  background: var(--surface-3);
+  position: relative;
+  width: 88px;
+  height: 18px;
+  display: flex;
+  align-items: center;
   cursor: pointer;
+  touch-action: none;
+}
+.volume-track::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: var(--ambient-ink-faint, var(--surface-3));
 }
 .volume-fill {
-  height: 100%;
+  position: absolute;
+  left: 0;
+  height: 4px;
   width: 80%;
-  border-radius: 0;
-  background: var(--text-dim);
+  background: var(--ambient-ink-dim, var(--text-dim));
 }
+.volume-thumb {
+  position: absolute;
+  top: 50%;
+  left: 80%;
+  width: 11px;
+  height: 11px;
+  margin-left: -5.5px;
+  border-radius: var(--r-full);
+  background: var(--ambient-ink, var(--text));
+  transform: translateY(-50%) scale(0);
+  transition: transform var(--fast);
+}
+.volume:hover .volume-thumb,
+.volume-track:focus-visible .volume-thumb,
+.volume-track.is-dragging .volume-thumb { transform: translateY(-50%) scale(1); }
 
 /* ------------------------------ 全局播放卡片 ------------------------------ */
 
@@ -624,8 +660,9 @@
   inset: 0;
   z-index: 110;
   overflow: hidden;
-  background: #121212;
-  transform: translateY(100%);
+  /* 播放页背景是当前封面的主色。 */
+  background: var(--ambient, #121212);
+  transition: transform var(--sheet), background var(--fast);
   transition: transform var(--sheet);
   will-change: transform;
 }
@@ -635,8 +672,8 @@
   inset: -20%;
   background-position: center;
   background-size: cover;
-  filter: blur(64px) brightness(0.55) saturate(1.35);
-  opacity: 0.78;
+  filter: blur(64px) brightness(0.92) saturate(1.2);
+  opacity: 0.42;
   pointer-events: none;
 }
 .player-overlay::after {
@@ -644,7 +681,11 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: linear-gradient(180deg, rgba(18, 18, 18, 0.78), rgba(18, 18, 18, 0.94));
+  background: linear-gradient(
+    180deg,
+    var(--ambient-veil, rgba(18, 18, 18, 0.78)),
+    var(--ambient-veil-deep, rgba(18, 18, 18, 0.94))
+  );
 }
 .player-overlay-inner {
   position: relative;
@@ -663,24 +704,27 @@
   gap: var(--sp-3);
   height: 56px;
   flex: none;
-  color: #e8eaed;
+  color: var(--ambient-ink, #e8eaed);
   cursor: grab;
 }
 .overlay-head:active { cursor: grabbing; }
-.overlay-head .icon-btn { color: rgba(232, 234, 237, 0.86); }
-.overlay-head .icon-btn:hover { background: rgba(232, 234, 237, 0.12); color: #fff; }
+.overlay-head .icon-btn { color: var(--ambient-ink-dim, rgba(232, 234, 237, 0.86)); }
+.overlay-head .icon-btn:hover {
+  background: var(--ambient-ink-soft, rgba(232, 234, 237, 0.12));
+  color: var(--ambient-ink, #fff);
+}
 
 .overlay-title-row {
   flex: none;
   min-width: 0;
   padding: var(--sp-2) 0 var(--sp-4);
-  color: #e8eaed;
+  color: var(--ambient-ink, #e8eaed);
 }
 .overlay-kicker {
   font-size: var(--fs-xs);
   font-weight: var(--fw-label);
   letter-spacing: 0.16em;
-  color: rgba(232, 234, 237, 0.5);
+  color: var(--ambient-ink-faint, rgba(232, 234, 237, 0.5));
   margin-bottom: var(--sp-1);
 }
 .overlay-title {
@@ -692,7 +736,11 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.overlay-artist { color: rgba(232, 234, 237, 0.7); font-size: var(--fs-md); margin-top: 2px; }
+.overlay-artist {
+  color: var(--ambient-ink-dim, rgba(232, 234, 237, 0.7));
+  font-size: var(--fs-md);
+  margin-top: 2px;
+}
 
 /* 封面与歌词同高：同用 --overlay-art，封面 width=height 保持正方形 */
 .overlay-body {
@@ -711,17 +759,17 @@
   aspect-ratio: 1;
   border-radius: var(--r-img);
   overflow: hidden;
-  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 28px 70px var(--ambient-shadow, rgba(0, 0, 0, 0.6));
 }
 .overlay-cover .cover { width: 100%; height: 100%; border-radius: var(--r-img); }
-.overlay-cover .cover-letter { color: rgba(232, 234, 237, 0.5); }
+.overlay-cover .cover-letter { color: var(--ambient-ink-faint, rgba(232, 234, 237, 0.5)); }
 .overlay-lyrics {
   height: var(--overlay-art);
   min-height: 0;
   overflow-y: auto;
   padding: var(--sp-2) 0;
   scroll-behavior: smooth;
-  color: #e8eaed;
+  color: var(--ambient-ink, #e8eaed);
   -webkit-mask-image: linear-gradient(180deg, transparent, #000 22%, #000 78%, transparent);
   mask-image: linear-gradient(180deg, transparent, #000 22%, #000 78%, transparent);
 }
@@ -732,30 +780,36 @@
   gap: var(--sp-1);
   padding-top: var(--sp-2);
 }
-.overlay-lyrics .lyrics-line { color: rgba(232, 234, 237, 0.42); }
-.overlay-lyrics .lyrics-line:hover { color: rgba(232, 234, 237, 0.75); }
+.overlay-lyrics .lyrics-line { color: var(--ambient-ink-faint, rgba(232, 234, 237, 0.42)); }
+.overlay-lyrics .lyrics-line:hover { color: var(--ambient-ink-dim, rgba(232, 234, 237, 0.75)); }
 .overlay-lyrics .lyrics-line.is-active {
-  color: #e8eaed;
+  color: var(--ambient-ink, #e8eaed);
   font-weight: var(--fw-heading);
-  background: rgba(232, 234, 237, 0.10);
+  background: var(--ambient-ink-ghost, rgba(232, 234, 237, 0.10));
 }
-.overlay-lyrics .lyrics-line .lyrics-trans { color: rgba(232, 234, 237, 0.32); }
+.overlay-lyrics .lyrics-line .lyrics-trans {
+  color: var(--ambient-ink-faint, rgba(232, 234, 237, 0.32));
+}
 .overlay-lyrics .lyrics-line.is-active .lyrics-trans {
-  color: rgba(232, 234, 237, 0.66);
+  color: var(--ambient-ink-dim, rgba(232, 234, 237, 0.66));
   font-weight: var(--fw-body);
 }
-.overlay-lyrics .lyrics-empty { color: rgba(232, 234, 237, 0.42); }
+.overlay-lyrics .lyrics-empty {
+  color: var(--ambient-ink-faint, rgba(232, 234, 237, 0.42));
+}
 .overlay-timeline { flex: none; }
 .overlay-timeline .seek { height: 20px; }
-.overlay-timeline .seek-track { background: rgba(232, 234, 237, 0.24); }
+.overlay-timeline .seek-track {
+  background: var(--ambient-ink-faint, rgba(232, 234, 237, 0.24));
+}
 .overlay-timeline .seek-fill,
-.overlay-timeline .seek-thumb { background: #e8eaed; }
+.overlay-timeline .seek-thumb { background: var(--ambient-ink, #e8eaed); }
 .overlay-timeline .seek-thumb { transform: translateY(-50%) scale(1); }
 .overlay-times {
   display: flex;
   justify-content: space-between;
   font-size: var(--fs-xs);
-  color: rgba(232, 234, 237, 0.62);
+  color: var(--ambient-ink-dim, rgba(232, 234, 237, 0.62));
   font-variant-numeric: tabular-nums;
 }
 .overlay-controls {
@@ -765,24 +819,31 @@
   gap: var(--sp-7);
   padding: var(--sp-3) 0 var(--sp-2);
 }
-.overlay-controls .icon-btn { color: rgba(232, 234, 237, 0.92); }
-.overlay-controls .icon-btn:hover { background: rgba(232, 234, 237, 0.12); }
+.overlay-controls .icon-btn { color: var(--ambient-ink, rgba(232, 234, 237, 0.92)); }
+.overlay-controls .icon-btn:hover {
+  background: var(--ambient-ink-soft, rgba(232, 234, 237, 0.12));
+}
 .overlay-controls .play-btn {
   width: 72px;
   height: 72px;
   border-radius: var(--r-full);
-  background: rgba(232, 234, 237, 0.14);
-  color: #e8eaed;
+  background: var(--ambient-ink-soft, rgba(232, 234, 237, 0.14));
+  color: var(--ambient-ink, #e8eaed);
 }
-.overlay-controls .play-btn:hover { background: rgba(232, 234, 237, 0.22); }
+.overlay-controls .play-btn:hover {
+  background: var(--ambient-ink-faint, rgba(232, 234, 237, 0.22));
+}
 .overlay-controls .play-btn svg { width: 30px; height: 30px; }
 .overlay-actions {
   display: flex;
   justify-content: center;
   gap: var(--sp-6);
 }
-.overlay-actions .icon-btn { color: rgba(232, 234, 237, 0.62); }
-.overlay-actions .icon-btn:hover { background: rgba(232, 234, 237, 0.12); color: #e8eaed; }
+.overlay-actions .icon-btn { color: var(--ambient-ink-dim, rgba(232, 234, 237, 0.62)); }
+.overlay-actions .icon-btn:hover {
+  background: var(--ambient-ink-soft, rgba(232, 234, 237, 0.12));
+  color: var(--ambient-ink, #e8eaed);
+}
 
 /* ------------------------------ 响应式 ------------------------------ */
 

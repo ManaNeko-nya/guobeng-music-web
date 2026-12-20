@@ -2,6 +2,7 @@
 // 其它模块只调用 player.play(...) / player.next() 等方法，不各自维护播放状态。
 
 import { api } from './api.js';
+import { applyAmbient } from './ambient.js';
 import { state, emit, isFavorite, isLoggedIn } from './store.js';
 import { coverHtml, mediaUrl } from './components.js';
 import { esc } from './dom.js';
@@ -30,10 +31,13 @@ const els = {
   mute: document.getElementById('btn-mute'),
   volTrack: document.getElementById('volume-track'),
   volFill: document.getElementById('volume-fill'),
+  volThumb: document.getElementById('volume-thumb'),
 };
 
 // 只在播放状态真正变化时重绘播放键图标，避免 timeupdate 高频替换节点吃掉点击。
 let lastPlayState = null;
+// 换歌时才重新取封面主色，同一首歌反复 render 不重复取色。
+let ambientTrackId = null;
 
 const MODES = ['order', 'shuffle', 'repeat-one'];
 
@@ -226,6 +230,11 @@ const player = {
     els.title.textContent = track.title;
     els.artist.textContent = artistNames(track);
     els.heart.classList.toggle('is-active', isFavorite(track.id));
+    if (ambientTrackId !== track.id) {
+      ambientTrackId = track.id;
+      // 播放条背景跟着封面主色走，文字颜色按底色明暗自动切换。
+      applyAmbient(bar, track.album?.cover_url);
+    }
     renderMode();
     this.renderProgress();
     this.renderVolume();
@@ -251,7 +260,10 @@ const player = {
   },
 
   renderVolume() {
-    els.volFill.style.width = (this.volume * 100).toFixed(0) + '%';
+    const percent = Math.round(this.volume * 100);
+    els.volFill.style.width = percent + '%';
+    els.volThumb.style.left = percent + '%';
+    els.volTrack.setAttribute('aria-valuenow', String(percent));
     els.mute.innerHTML = icon(this.muted || this.volume === 0 ? 'volumeOff' : 'volume');
   },
 };
@@ -384,10 +396,39 @@ export function initPlayer() {
     els.seek.releasePointerCapture?.(event.pointerId);
   });
 
-  els.volTrack.addEventListener('click', (event) => {
+  // 音量条要能拖着走：按下即定位，按住继续跟手，松开结束。
+  const volRatio = (event) => {
     const rect = els.volTrack.getBoundingClientRect();
-    const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
-    player.setVolume(ratio);
+    const x = (event.touches ? event.touches[0].clientX : event.clientX) - rect.left;
+    return Math.min(1, Math.max(0, x / rect.width));
+  };
+  let volDragging = false;
+  els.volTrack.addEventListener('pointerdown', (event) => {
+    volDragging = true;
+    els.volTrack.classList.add('is-dragging');
+    els.volTrack.setPointerCapture(event.pointerId);
+    player.setVolume(volRatio(event));
+  });
+  els.volTrack.addEventListener('pointermove', (event) => {
+    if (volDragging) player.setVolume(volRatio(event));
+  });
+  const endVolDrag = (event) => {
+    if (!volDragging) return;
+    volDragging = false;
+    els.volTrack.classList.remove('is-dragging');
+    els.volTrack.releasePointerCapture?.(event.pointerId);
+  };
+  els.volTrack.addEventListener('pointerup', endVolDrag);
+  els.volTrack.addEventListener('pointercancel', endVolDrag);
+  els.volTrack.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') {
+      player.setVolume(player.volume - 0.05);
+    } else if (event.key === 'ArrowRight' || event.key === 'ArrowUp') {
+      player.setVolume(player.volume + 0.05);
+    } else {
+      return;
+    }
+    event.preventDefault();
   });
 
   player.render();

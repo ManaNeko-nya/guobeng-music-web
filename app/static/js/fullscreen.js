@@ -1,6 +1,7 @@
 // 全局播放卡片：常驻 DOM，展开/收起走 transform 过渡，不做路由跳转。
 // 只有这里维护浮层的状态与事件，其它模块只调用 fullscreen.open() / close()。
 
+import { applyAmbient } from './ambient.js';
 import { coverHtml, mediaUrl } from './components.js';
 import { icon } from './icons.js';
 import { artistNames, formatDuration } from './format.js';
@@ -48,6 +49,8 @@ function renderTrack() {
   els.bg.style.backgroundImage = cover
     ? 'url("' + mediaUrl(cover).replace(/"/g, '%22') + '")'
     : '';
+  // 播放页背景跟封面主色，文字颜色按底色明暗自动切换。
+  applyAmbient(root, cover);
   els.cover.innerHTML = coverHtml(cover, track.title);
   els.title.textContent = track.title;
   els.artist.textContent = artistNames(track);
