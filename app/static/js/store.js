@@ -9,7 +9,6 @@ export const state = {
   favoriteIds: new Set(),
   route: null,
   backendOk: true,
-  nowPlayingFrom: '/',
 };
 
 const listeners = new Map();
@@ -47,6 +46,19 @@ export function canManage(ownerId) {
   if (!state.me) return false;
   if (isAdmin()) return true;
   return Boolean(ownerId) && ownerId === state.me.id;
+}
+
+/** 登录/注册成功后立即写入会话，不依赖额外的 bootstrap 往返。 */
+export function applySession(user, csrf) {
+  state.me = user || null;
+  state.csrf = csrf || null;
+  state.backendOk = true;
+  if (!state.me) {
+    state.lists = [];
+    state.listsLoaded = false;
+    state.favoriteIds.clear();
+  }
+  return state.me;
 }
 
 export function applyBootstrap(boot) {

@@ -12,11 +12,11 @@
   gap: var(--sp-2);
   height: 36px;
   padding: 0 var(--sp-4);
-  border-radius: var(--r-sm);
+  border-radius: 0;
   background: var(--surface-3);
   color: var(--text);
   font-size: var(--fs-md);
-  font-weight: 560;
+  font-weight: var(--fw-title);
   white-space: nowrap;
   transition: background var(--fast), color var(--fast), transform var(--fast),
               border-color var(--fast), opacity var(--fast);
@@ -33,9 +33,10 @@
 .btn-primary {
   background: var(--accent);
   color: var(--on-accent);
-  font-weight: 650;
+  font-weight: var(--fw-heading);
+  box-shadow: var(--shadow-1);
 }
-.btn-primary:hover { background: var(--accent-hover); }
+.btn-primary:hover { background: var(--accent-hover); box-shadow: var(--shadow-2); }
 
 .btn-ghost {
   background: transparent;
@@ -72,7 +73,7 @@
   justify-content: center;
   width: 34px;
   height: 34px;
-  border-radius: var(--r-sm);
+  border-radius: var(--r-full);
   color: var(--text-dim);
   transition: background var(--fast), color var(--fast), transform var(--fast);
 }
@@ -86,7 +87,7 @@
 .link-btn {
   color: var(--text-dim);
   font-size: var(--fs-sm);
-  font-weight: 560;
+  font-weight: var(--fw-title);
   text-decoration: underline;
   text-underline-offset: 3px;
   text-decoration-color: var(--border-strong);
@@ -102,7 +103,7 @@
   position: relative;
   aspect-ratio: 1;
   width: 100%;
-  border-radius: var(--r-md);
+  border-radius: var(--r-img);
   overflow: hidden;
   background: var(--cover-placeholder);
   display: flex;
@@ -136,7 +137,7 @@
   background: var(--surface-3);
   color: var(--text-dim);
   font-size: var(--fs-sm);
-  font-weight: 650;
+  font-weight: var(--fw-heading);
   overflow: hidden;
   flex: none;
 }
@@ -150,23 +151,22 @@
 .media-card {
   display: block;
   position: relative;
-  border-radius: var(--r-lg);
-  padding: var(--sp-3);
-  transition: background var(--fast), transform var(--fast);
+  border-radius: 0;
+  padding: 0;
+  transition: opacity var(--fast);
 }
-.media-card:hover {
-  background: var(--surface-2);
-}
+.media-card:hover .media-card-cover img { opacity: 0.85; }
 .media-card:hover .media-card-play {
   opacity: 1;
   transform: translateY(0);
 }
 .media-card-cover {
   position: relative;
-  margin-bottom: var(--sp-3);
-  border-radius: var(--r-md);
+  margin-bottom: var(--sp-2);
+  border-radius: var(--r-img);
   overflow: hidden;
 }
+.media-card-cover img { transition: opacity var(--fast); }
 .media-card-play {
   position: absolute;
   right: var(--sp-2);
@@ -187,7 +187,7 @@
 .media-card-play:hover { background: var(--accent-hover); }
 .media-card-play svg { width: 18px; height: 18px; }
 .media-card-title {
-  font-weight: 620;
+  font-weight: var(--fw-title);
   font-size: var(--fs-md);
   margin-bottom: 2px;
 }
@@ -211,7 +211,7 @@
   gap: 6px;
   height: 26px;
   padding: 0 10px;
-  border-radius: var(--r-full);
+  border-radius: 0;
   background: var(--surface-3);
   color: var(--text-dim);
   font-size: var(--fs-sm);
@@ -244,7 +244,7 @@ a.chip:hover { background: var(--surface-hover); color: var(--text); }
   gap: 6px;
   height: 30px;
   padding: 0 12px;
-  border-radius: var(--r-full);
+  border-radius: 0;
   background: var(--surface-2);
   border: 1px solid var(--border);
   color: var(--text-dim);
@@ -267,17 +267,22 @@ a.chip:hover { background: var(--surface-hover); color: var(--text); }
   display: flex;
   align-items: center;
   gap: var(--sp-3);
-  margin-bottom: var(--sp-4);
+  margin-bottom: var(--sp-5);
 }
 .section-title {
   font-size: var(--fs-xl);
-  font-weight: 660;
+  font-weight: var(--fw-heading);
 }
 .section-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   margin-left: auto;
   font-size: var(--fs-sm);
-  color: var(--text-faint);
+  font-weight: var(--fw-label);
+  color: var(--accent);
 }
+.section-more svg { width: 14px; height: 14px; }
 
 .panel {
   background: var(--surface);
@@ -322,7 +327,7 @@ a.chip:hover { background: var(--surface-hover); color: var(--text); }
 .track-main { min-width: 0; }
 .track-title {
   font-size: var(--fs-md);
-  font-weight: 560;
+  font-weight: var(--fw-title);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -363,7 +368,7 @@ a.chip:hover { background: var(--surface-hover); color: var(--text); }
 .list-row:hover { background: var(--surface-2); }
 .list-row.is-picked { background: var(--surface-3); }
 .list-row-title {
-  font-weight: 580;
+  font-weight: var(--fw-title);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -384,7 +389,7 @@ a.chip:hover { background: var(--surface-hover); color: var(--text); }
   display: block;
   margin-bottom: 6px;
   font-size: var(--fs-sm);
-  font-weight: 580;
+  font-weight: var(--fw-title);
   color: var(--text-dim);
 }
 .input,
@@ -447,7 +452,7 @@ a.chip:hover { background: var(--surface-hover); color: var(--text); }
   position: relative;
   width: 40px;
   height: 22px;
-  border-radius: var(--r-full);
+  border-radius: 0;
   background: var(--surface-3);
   transition: background var(--fast);
   flex: none;
@@ -459,7 +464,7 @@ a.chip:hover { background: var(--surface-hover); color: var(--text); }
   left: 3px;
   width: 16px;
   height: 16px;
-  border-radius: var(--r-full);
+  border-radius: 0;
   background: var(--text-dim);
   transition: transform var(--fast), background var(--fast);
 }
@@ -477,7 +482,7 @@ a.chip:hover { background: var(--surface-hover); color: var(--text); }
 }
 .segmented button {
   padding: 5px 12px;
-  border-radius: 6px;
+  border-radius: 0;
   font-size: var(--fs-sm);
   color: var(--text-faint);
   transition: background var(--fast), color var(--fast);
@@ -504,7 +509,7 @@ a.chip:hover { background: var(--surface-hover); color: var(--text); }
   transition: color var(--fast);
 }
 .tabs button:hover { color: var(--text-dim); }
-.tabs button.is-active { color: var(--text); font-weight: 620; }
+.tabs button.is-active { color: var(--accent); font-weight: var(--fw-heading); }
 .tabs button.is-active::after {
   content: "";
   position: absolute;
@@ -512,8 +517,8 @@ a.chip:hover { background: var(--surface-hover); color: var(--text); }
   right: 0;
   bottom: -1px;
   height: 2px;
-  border-radius: 2px;
-  background: var(--text);
+  border-radius: 0;
+  background: var(--accent);
 }
 
 /* ------------------------------ 弹窗 ------------------------------ */
@@ -521,7 +526,7 @@ a.chip:hover { background: var(--surface-hover); color: var(--text); }
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 90;
+  z-index: 115;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -551,7 +556,7 @@ a.chip:hover { background: var(--surface-hover); color: var(--text); }
   gap: var(--sp-3);
   padding: var(--sp-5) var(--sp-5) var(--sp-3);
 }
-.modal-title { font-size: var(--fs-lg); font-weight: 660; }
+.modal-title { font-size: var(--fs-lg); font-weight: var(--fw-heading); }
 .modal-sub {
   margin-top: 2px;
   font-size: var(--fs-sm);
@@ -574,7 +579,7 @@ a.chip:hover { background: var(--surface-hover); color: var(--text); }
 
 .popover {
   position: fixed;
-  z-index: 95;
+  z-index: 130;
   min-width: 168px;
   padding: 6px;
   background: var(--surface-2);
@@ -658,13 +663,13 @@ a.chip:hover { background: var(--surface-hover); color: var(--text); }
   width: 56px;
   height: 56px;
   margin-bottom: var(--sp-2);
-  border-radius: var(--r-full);
+  border-radius: 0;
   background: var(--surface-2);
 }
 .empty-icon svg { width: 26px; height: 26px; }
 .empty-title {
   font-size: var(--fs-lg);
-  font-weight: 620;
+  font-weight: var(--fw-title);
   color: var(--text-dim);
 }
 .empty-text { font-size: var(--fs-sm); max-width: 420px; }
@@ -708,14 +713,14 @@ a.chip:hover { background: var(--surface-hover); color: var(--text); }
 
 .progress {
   height: 4px;
-  border-radius: var(--r-full);
+  border-radius: 0;
   background: var(--surface-3);
   overflow: hidden;
 }
 .progress-bar {
   width: 0;
   height: 100%;
-  border-radius: var(--r-full);
+  border-radius: 0;
   background: var(--text);
   transition: width var(--normal);
 }

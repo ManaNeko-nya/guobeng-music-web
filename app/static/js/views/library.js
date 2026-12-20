@@ -70,7 +70,7 @@ export async function libraryView(container, ctx) {
     '<div class="page">' +
       '<div class="page-head">' +
         '<div>' +
-          '<div class="page-title">' + esc(tab.title) + '</div>' +
+          '<div class="page-title">曲库</div>' +
           '<div class="page-sub">' + esc(tab.label) + ' · 共 ' + esc(tab.sorts.length) + ' 种排序</div>' +
         '</div>' +
       '</div>' +

@@ -9,6 +9,7 @@ import { esc } from './dom.js';
 import { icon } from './icons.js';
 import { handleError, showMenu, toast } from './ui.js';
 import { initPlayer, player } from './player.js';
+import { fullscreen } from './fullscreen.js';
 
 const viewEl = document.getElementById('view');
 const topbarEl = document.getElementById('topbar');
@@ -40,7 +41,6 @@ function loadRoutes() {
     { re: /^\/manage$/, view: () => import('./views/manage.js').then((m) => m.manageView) },
     { re: /^\/manage\/album\/(\d+)$/, keys: ['id'], view: () => import('./views/manage.js').then((m) => m.manageView) },
     { re: /^\/admin$/, view: () => import('./views/admin.js').then((m) => m.adminView) },
-    { re: /^\/nowplaying$/, view: () => import('./views/nowplaying.js').then((m) => m.nowPlayingView) },
   ];
 }
 
@@ -70,9 +70,7 @@ function navGroups() {
       items: [
         ['/', '首页', 'home'],
         ['/search', '搜索', 'search'],
-        ['/albums', '专辑', 'disc'],
-        ['/artists', '艺人', 'mic'],
-        ['/tracks', '歌曲', 'music'],
+        ['/tracks', '曲库', 'disc'],
       ],
     },
     {
@@ -98,8 +96,11 @@ function navGroups() {
 
 function isActive(href, path) {
   if (href === '/') return path === '/';
-  if (href === '/albums') return path === '/albums' || path.startsWith('/album/');
-  if (href === '/artists') return path === '/artists' || path.startsWith('/artist/');
+  // 专辑 / 歌曲 / 艺人合并为「曲库」一个入口，二级页签由曲库页自己切换。
+  if (href === '/tracks') {
+    return ['/tracks', '/albums', '/artists'].includes(path) ||
+      path.startsWith('/album/') || path.startsWith('/artist/');
+  }
   if (href === '/manage') return path.startsWith('/manage');
   if (href === '/me') return path === '/me' || path.startsWith('/user/');
   return path === href || path.startsWith(href + '/');
@@ -155,10 +156,12 @@ function renderTopbar() {
       icon('chevronDown') + '</button>'
     : '<a class="btn btn-sm btn-primary" href="#/login">' + icon('user') + '登录</a>';
 
-  // 主题切换：整个界面只有中性灰阶，这里和弹窗主按钮是仅有的重点色位置。
+  // 主题：默认暗色，可选暗色 / 亮色 / 自动（跟随系统）。
+  const themeMode = window.mwTheme?.get() || 'dark';
+  const themeIcon = themeMode === 'light' ? 'sun' : themeMode === 'auto' ? 'palette' : 'moon';
   const themeButton =
-    '<button class="icon-btn" type="button" data-theme-toggle aria-label="切换主题" title="切换浅色 / 暗色">' +
-    icon(window.mwTheme && window.mwTheme.get() === 'dark' ? 'sun' : 'moon') + '</button>';
+    '<button class="icon-btn" type="button" data-theme-toggle aria-label="外观设置" title="暗色 / 亮色 / 自动">' +
+    icon(themeIcon) + '</button>';
 
   topbarRight.innerHTML = pill + themeButton + user;
 
@@ -172,9 +175,13 @@ function renderTopbar() {
     ]);
   });
   topbarRight.querySelector('[data-health]')?.addEventListener('click', showBackendStatus);
-  topbarRight.querySelector('[data-theme-toggle]')?.addEventListener('click', () => {
-    window.mwTheme?.toggle();
-    renderTopbar();
+  topbarRight.querySelector('[data-theme-toggle]')?.addEventListener('click', (event) => {
+    const mode = window.mwTheme?.get() || 'dark';
+    showMenu(event.currentTarget, [
+      { label: '暗色' + (mode === 'dark' ? ' · 当前' : ''), icon: 'moon', onClick: () => window.mwTheme?.set('dark') },
+      { label: '亮色' + (mode === 'light' ? ' · 当前' : ''), icon: 'sun', onClick: () => window.mwTheme?.set('light') },
+      { label: '自动（跟随系统）' + (mode === 'auto' ? ' · 当前' : ''), icon: 'palette', onClick: () => window.mwTheme?.set('auto') },
+    ]);
   });
 }
 
@@ -243,7 +250,6 @@ const TITLES = {
   '/register': '注册',
   '/manage': '作品管理',
   '/admin': '控制台',
-  '/nowplaying': '正在播放',
 };
 
 function titleFor(path) {
@@ -277,12 +283,6 @@ async function route() {
     }
   }
 
-  // 进入「正在播放」前记下来源页，供返回按钮原路返回。
-  const prev = state.route;
-  if (parsed.path === '/nowplaying' && prev && prev.path !== '/nowplaying') {
-    const qs = new URLSearchParams(prev.query || {}).toString();
-    state.nowPlayingFrom = prev.path + (qs ? '?' + qs : '');
-  }
   const ctx = { path: parsed.path, params: {}, query: parsed.query };
   if (matched) {
     (matched.entry.keys || []).forEach((key, index) => {
@@ -360,6 +360,7 @@ async function boot() {
   });
 
   initPlayer();
+  fullscreen.init();
 
   document.addEventListener('error', (event) => {
     const image = event.target;
@@ -392,9 +393,16 @@ async function boot() {
   renderShell();
   route();
 
+  // 兼容旧链接 #/nowplaying：播放页现在是全局浮层，不再是路由页。
+  if (location.hash === '#/nowplaying') {
+    location.hash = '#/';
+    fullscreen.open();
+  }
+
   window.addEventListener('hashchange', route);
   window.addEventListener('mw:session-changed', renderShell);
   window.addEventListener('mw:profile-changed', renderShell);
+  window.addEventListener('mw:theme-changed', renderTopbar);
 
   on('favorites:changed', () => {
     player.render();
@@ -415,7 +423,7 @@ async function boot() {
     }
     renderBanner();
   });
-  on('player:expand', () => navigate('/nowplaying'));
+  on('player:expand', () => fullscreen.open());
 
   viewEl.addEventListener('scroll', () => {
     topbarEl.classList.toggle('scrolled', viewEl.scrollTop > 8);

@@ -9,9 +9,10 @@ const TIME_TAG = /\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]/g;
  * 解析 LRC 文本。
  * 一行可以有多个时间戳，表示同一句在多个时间点出现；
  * [offset:±毫秒] 为整体偏移，正值表示歌词提前出现。
+ * 双语歌词：同一时间戳出现两条（第一条原文、第二条译文）时，合并为 { text, translation }。
  */
 export function parseLrc(text) {
-  const lines = [];
+  const raw = [];
   let offset = 0;
   const source = String(text || '');
 
@@ -42,11 +43,22 @@ export function parseLrc(text) {
     const content = line.replace(TIME_TAG, '').trim();
     if (!content) continue;
     for (const time of stamps) {
-      lines.push({ time: Math.max(0, time - offset), text: content });
+      raw.push({ time: Math.round(Math.max(0, time - offset) * 1000) / 1000, text: content });
     }
   }
 
-  lines.sort((a, b) => a.time - b.time);
+  raw.sort((a, b) => a.time - b.time);
+  const lines = [];
+  for (const item of raw) {
+    const last = lines[lines.length - 1];
+    if (last && Math.abs(last.time - item.time) <= 0.005) {
+      if (item.text === last.text) continue;
+      if (!last.translation) last.translation = item.text;
+      else if (item.text !== last.translation) last.translation += ' ' + item.text;
+    } else {
+      lines.push({ time: item.time, text: item.text, translation: '' });
+    }
+  }
   return lines;
 }
 
@@ -86,7 +98,11 @@ export class LyricsPanel {
     this.container.innerHTML = this.lines
       .map((line, index) =>
         '<button class="lyrics-line" type="button" data-index="' + index + '" data-time="' + line.time + '">' +
-        esc(line.text) + '</button>')
+        '<span class="lyrics-text">' + esc(line.text) + '</span>' +
+        (line.translation
+          ? '<span class="lyrics-trans">' + esc(line.translation) + '</span>'
+          : '') +
+        '</button>')
       .join('');
   }
 

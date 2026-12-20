@@ -14,7 +14,9 @@ bp = Blueprint("accounts", __name__)
 def login():
     payload = body()
     result = accounts.login(ctx(), payload.get("account"), payload.get("password"))
-    response = ok({"user": result["user"], "expires_in": result["expires_in"]})
+    response = ok(
+        {"user": result["user"], "expires_in": result["expires_in"], "csrf": result["csrf"]}
+    )
     attach_cookie(response, result["session"])
     return response
 
@@ -28,7 +30,9 @@ def register():
         payload.get("password"),
         payload.get("nickname") or "",
     )
-    response = ok({"user": result["user"], "expires_in": result["expires_in"]})
+    response = ok(
+        {"user": result["user"], "expires_in": result["expires_in"], "csrf": result["csrf"]}
+    )
     attach_cookie(response, result["session"])
     return response
 

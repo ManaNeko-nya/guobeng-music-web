@@ -1,79 +1,103 @@
-// 首页：推荐、最近更新、艺人、继续聆听。
+// 首页：精选横幅 + 最近听过 + 随机推荐 + 最新歌曲，横向轨道优先。
 
 import { api } from '../api.js';
-import { albumCard, artistCard, emptyState, sectionHead, skeletonCards, trackRow } from '../components.js';
-import { esc } from '../dom.js';
+import {
+  albumCard,
+  albumMetaLine,
+  coverHtml,
+  emptyState,
+  mediaUrl,
+  sectionHead,
+  skeletonCards,
+  trackTile,
+} from '../components.js';
 import { isLoggedIn } from '../store.js';
-import { handleError } from '../ui.js';
 import { attachTrackList } from '../tracklist.js';
 
-export async function homeView(container, ctx) {
+function shuffle(list) {
+  const copy = [...list];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+export async function homeView(container) {
   container.innerHTML = '<div class="page">' + skeletonCards(8) + '</div>';
 
-  const [recommended, recent, artists, history] = await Promise.all([
-    api.albums.recommended({ limit: 8 }).catch((error) => {
+  const [recommended, randomAlbums, history, latest] = await Promise.all([
+    api.albums.recommended({ limit: 6 }).catch((error) => {
       console.warn('推荐加载失败', error);
       return [];
     }),
-    api.albums.list({ sort: 'updated_at', page_size: 12 }).catch((error) => {
-      console.warn('最新专辑加载失败', error);
-      return { items: [] };
-    }),
-    api.artists.list({ page_size: 12, sort: 'albums' }).catch((error) => {
-      console.warn('艺人加载失败', error);
+    api.albums.list({ sort: 'views', page_size: 12 }).catch((error) => {
+      console.warn('专辑加载失败', error);
       return { items: [] };
     }),
     isLoggedIn()
-      ? api.history.list({ page_size: 6 }).catch((error) => {
+      ? api.history.list({ page_size: 10 }).catch((error) => {
           console.warn('历史加载失败', error);
           return { items: [] };
         })
       : Promise.resolve({ items: [] }),
+    api.tracks.list({ sort: 'created_at', page_size: 12 }).catch((error) => {
+      console.warn('最新歌曲加载失败', error);
+      return { items: [] };
+    }),
   ]);
+
+  const featured = (recommended || []).slice(0, 5);
+  const random = shuffle(randomAlbums.items || []).slice(0, 8);
+  const recentTracks = (history.items || []).map((item) => item.track).filter(Boolean);
+  const latestTracks = latest.items || [];
 
   const sections = [];
 
-  if (recommended.length) {
+  if (featured.length) {
     sections.push(
-      '<section class="section">' +
-      sectionHead('推荐专辑') +
-      '<div class="card-grid">' + recommended.map((album) => albumCard(album)).join('') + '</div>' +
+      '<section class="hero-banner" id="hero-banner">' +
+        '<div class="hero-banner-backdrop" id="hero-backdrop"></div>' +
+        '<div class="hero-banner-cover" id="hero-cover"></div>' +
+        '<div class="hero-banner-info">' +
+          '<div class="hero-banner-kicker">精选专辑</div>' +
+          '<div class="hero-banner-title" id="hero-title"></div>' +
+          '<div class="hero-banner-meta" id="hero-meta"></div>' +
+          '<div class="hero-banner-actions">' +
+            '<button class="btn btn-primary" type="button" id="hero-open">查看专辑</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="hero-banner-dots" id="hero-dots"></div>' +
       '</section>',
     );
   }
 
-  if (history.items?.length) {
+  if (recentTracks.length) {
     sections.push(
       '<section class="section">' +
-      sectionHead('继续聆听', { moreHref: '#/history', moreText: '全部历史' }) +
-      '<div class="track-list" id="home-history">' +
-      history.items.map((item, index) => trackRow(item.track || {}, {
-        index,
-        showFavorite: false,
-        context: '继续聆听',
-        extraActions: '<span class="faint">' + Math.round(item.progress_sec || 0) + ' 秒</span>',
-      })).join('') +
+      sectionHead('最近听过', { moreHref: '#/history', moreText: '全部历史' }) +
+      '<div class="rail" id="home-recent">' +
+      recentTracks.map((track) => trackTile(track)).join('') +
       '</div></section>',
     );
   }
 
-  const recentItems = recent.items || [];
-  if (recentItems.length) {
+  if (random.length) {
     sections.push(
       '<section class="section">' +
-      sectionHead('最近更新', { moreHref: '#/albums' }) +
-      '<div class="card-grid">' + recentItems.map((album) => albumCard(album)).join('') + '</div>' +
+      sectionHead('随机推荐', { moreHref: '#/albums', moreText: '全部专辑' }) +
+      '<div class="rail">' + random.map((album) => albumCard(album)).join('') + '</div>' +
       '</section>',
     );
   }
 
-  const artistItems = artists.items || [];
-  if (artistItems.length) {
+  if (latestTracks.length) {
     sections.push(
       '<section class="section">' +
-      sectionHead('艺人', { moreHref: '#/artists' }) +
-      '<div class="card-grid">' + artistItems.map((artist) => artistCard(artist)).join('') + '</div>' +
-      '</section>',
+      sectionHead('最新歌曲', { moreHref: '#/tracks', moreText: '全部歌曲' }) +
+      '<div class="rail" id="home-latest">' +
+      latestTracks.map((track) => trackTile(track)).join('') +
+      '</div></section>',
     );
   }
 
@@ -81,11 +105,50 @@ export async function homeView(container, ctx) {
     (sections.length ? sections.join('') : emptyState('disc', '曲库还是空的', '后端还没有可浏览的内容')) +
     '</div>';
 
-  const historyEl = container.querySelector('#home-history');
-  if (historyEl) {
-    attachTrackList(historyEl, {
-      getTracks: () => (history.items || []).map((item) => item.track).filter(Boolean),
-      context: '继续聆听',
+  let index = 0;
+  let timer = null;
+  const banner = container.querySelector('#hero-banner');
+  if (banner) {
+    const coverEl = container.querySelector('#hero-cover');
+    const backdropEl = container.querySelector('#hero-backdrop');
+    const titleEl = container.querySelector('#hero-title');
+    const metaEl = container.querySelector('#hero-meta');
+    const dotsEl = container.querySelector('#hero-dots');
+
+    const paint = (next) => {
+      index = next;
+      const album = featured[index];
+      banner.dataset.albumId = album.id;
+      coverEl.innerHTML = coverHtml(album.cover_url, album.title);
+      backdropEl.style.backgroundImage = album.cover_url
+        ? 'url("' + mediaUrl(album.cover_url).replace(/"/g, '%22') + '")'
+        : '';
+      titleEl.textContent = album.title;
+      metaEl.textContent = albumMetaLine(album);
+      dotsEl.innerHTML = featured
+        .map((_, i) => '<i class="' + (i === index ? 'is-active' : '') + '"></i>')
+        .join('');
+    };
+
+    paint(0);
+    banner.addEventListener('click', () => {
+      location.hash = '#/album/' + banner.dataset.albumId;
     });
+    if (featured.length > 1) {
+      timer = setInterval(() => paint((index + 1) % featured.length), 6000);
+    }
   }
+
+  const recentEl = container.querySelector('#home-recent');
+  if (recentEl) {
+    attachTrackList(recentEl, { getTracks: () => recentTracks, context: '最近听过' });
+  }
+  const latestEl = container.querySelector('#home-latest');
+  if (latestEl) {
+    attachTrackList(latestEl, { getTracks: () => latestTracks, context: '最新歌曲' });
+  }
+
+  return () => {
+    if (timer) clearInterval(timer);
+  };
 }

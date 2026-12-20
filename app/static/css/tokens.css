@@ -1,167 +1,173 @@
 /* ==========================================================================
    设计令牌：全局唯一样式来源。
-   所有颜色、间距、圆角、字号、阴影、动效都只在这里定义一次，
-   组件与页面只引用变量，不允许再写死具体数值。
-
-   配色原则：极简素雅。
-   1. 全站只有中性灰阶（白 / #efefef 一类），没有品牌主题色。
-   2. 唯一重点色 --accent 只出现在弹窗主按钮与少数关键按钮上，
-      其余激活态、进度条、导航高亮一律回到灰阶。
-   3. 两套模式共用同一组变量名，组件层不需要写任何主题判断。
-      默认浅色；<html data-theme="dark"> 切到暗色。
+   视觉基准：Material Design 2（参考 D:\projects\myhome 的配色与层级）。
+   默认暗色（#121212 / #1E1E1E / #8AB4F8），亮色为 #F1F3F4 / #FFFFFF / #1A73E8。
+   内容区方角：圆角只留给图片(--r-img)与圆形图标(--r-full)。
    ========================================================================== */
 
-:root {
-  color-scheme: light;
-
-  /* ---------- 底色与层次（中性灰阶） ---------- */
-  --bg: #f2f2f3;
-  --bg-grad: radial-gradient(1100px 560px at 12% -12%, #ffffff 0%, transparent 58%),
-             radial-gradient(900px 500px at 100% 0%, #ececed 0%, transparent 55%);
-  --surface: #ffffff;
-  --surface-2: #f7f7f8;
-  --surface-3: #efefef;
-  --surface-hover: #e6e6e8;
-  --border: #e6e6e8;
-  --border-strong: #d3d3d6;
-
-  /* ---------- 文字 ---------- */
-  --text: #17181b;
-  --text-dim: #55575e;
-  --text-faint: #8a8c93;
-
-  /* ---------- 重点色（仅弹窗与关键按钮） ---------- */
-  --accent: #2b4a6f;
-  --accent-hover: #1f3a58;
-  --accent-soft: rgba(43, 74, 111, 0.1);
-  --accent-hover-soft: rgba(43, 74, 111, 0.16);
-  --accent-line: rgba(43, 74, 111, 0.32);
-  --on-accent: #ffffff;
-
-  /* ---------- 语义色（低饱和，只用于状态与危险操作） ---------- */
-  --info: #3f6a8a;
-  --info-soft: rgba(63, 106, 138, 0.1);
-  --info-hover-soft: rgba(63, 106, 138, 0.16);
-  --danger: #b23a2c;
-  --danger-soft: rgba(178, 58, 44, 0.1);
-  --danger-hover-soft: rgba(178, 58, 44, 0.16);
-  --danger-line: rgba(178, 58, 44, 0.28);
-  --warn: #906626;
-  --warn-soft: rgba(144, 102, 38, 0.1);
-  --warn-line: rgba(144, 102, 38, 0.26);
-  --ok: #3f7a52;
-  --ok-soft: rgba(63, 122, 82, 0.1);
-  --ok-line: rgba(63, 122, 82, 0.26);
-
-  /* ---------- 间距 ---------- */
-  --sp-1: 4px;
-  --sp-2: 8px;
-  --sp-3: 12px;
-  --sp-4: 16px;
-  --sp-5: 20px;
-  --sp-6: 24px;
-  --sp-7: 32px;
-  --sp-8: 40px;
-  --sp-9: 56px;
-
-  /* ---------- 圆角 ---------- */
-  --r-xs: 6px;
-  --r-sm: 9px;
-  --r-md: 13px;
-  --r-lg: 18px;
-  --r-xl: 24px;
-  --r-full: 999px;
-
-  /* ---------- 阴影 ---------- */
-  --shadow-1: 0 1px 2px rgba(20, 20, 25, 0.05);
-  --shadow-2: 0 10px 24px rgba(20, 20, 25, 0.08);
-  --shadow-3: 0 24px 64px rgba(20, 20, 25, 0.14);
-
-  /* ---------- 字号 ---------- */
-  --fs-xs: 11px;
-  --fs-sm: 12.5px;
-  --fs-md: 14px;
-  --fs-lg: 16px;
-  --fs-xl: 20px;
-  --fs-2xl: 26px;
-  --fs-3xl: 34px;
-
-  /* ---------- 字体 ---------- */
-  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
-          "Hiragino Sans GB", "Microsoft YaHei", "Source Han Sans SC", sans-serif;
-  --font-mono: "JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
-
-  /* ---------- 布局 ---------- */
-  --sidebar-w: 232px;
-  --topbar-h: 60px;
-  --player-h: 86px;
-  --content-max: 1320px;
-
-  /* ---------- 动效 ---------- */
-  --ease: cubic-bezier(0.4, 0, 0.2, 1);
-  --fast: 0.14s var(--ease);
-  --normal: 0.22s var(--ease);
-  --slow: 0.4s var(--ease);
-
-  /* ---------- 其它 ---------- */
-  --cover-placeholder: linear-gradient(140deg, #e9e9eb 0%, #dbdbde 100%);
-  --card-outline: transparent;
-  --sidebar-bg: rgba(255, 255, 255, 0.72);
-  --topbar-bg: rgba(242, 242, 243, 0.84);
-  --player-bg: rgba(255, 255, 255, 0.92);
-  --scrim: rgba(23, 24, 28, 0.38);
-}
-
-/* ==========================================================================
-   暗色模式：同样只有中性灰阶，重点色自动换成亮一档的雾蓝。
-   ========================================================================== */
-
+:root,
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  --bg: #131417;
-  --bg-grad: radial-gradient(1100px 560px at 12% -12%, #23252b 0%, transparent 58%),
-             radial-gradient(900px 500px at 100% 0%, #1c1e23 0%, transparent 55%);
-  --surface: #1a1c20;
-  --surface-2: #202328;
-  --surface-3: #292c32;
-  --surface-hover: #33373e;
-  --border: #2a2d33;
-  --border-strong: #3c4048;
+  /* MD2 暗色画布与表面 */
+  --bg: #121212;
+  --bg-grad: none;
+  --surface: #1e1e1e;
+  --surface-2: #242424;
+  --surface-3: #2c2c2c;
+  --surface-hover: #333333;
+  --border: #3c4043;
+  --border-strong: #5f6368;
 
-  --text: #ecedee;
-  --text-dim: #a4a7ad;
-  --text-faint: #757981;
+  /* 墨色文字 */
+  --text: #e8eaed;
+  --text-dim: #9aa0a6;
+  --text-faint: #80868b;
 
-  --accent: #8fb0d0;
-  --accent-hover: #a9c3dc;
-  --accent-soft: rgba(143, 176, 208, 0.16);
-  --accent-hover-soft: rgba(143, 176, 208, 0.24);
-  --accent-line: rgba(143, 176, 208, 0.42);
-  --on-accent: #10151b;
+  /* MD2 主色：暗色下的浅蓝 */
+  --accent: #8ab4f8;
+  --accent-hover: #aecbfa;
+  --accent-soft: #1f2b3d;
+  --accent-hover-soft: #27374f;
+  --accent-line: rgba(138, 180, 248, 0.40);
+  --on-accent: #131c2b;
 
-  --info: #7fb0d4;
-  --info-soft: rgba(127, 176, 212, 0.14);
-  --info-hover-soft: rgba(127, 176, 212, 0.2);
-  --danger: #e0796a;
-  --danger-soft: rgba(224, 121, 106, 0.14);
-  --danger-hover-soft: rgba(224, 121, 106, 0.22);
-  --danger-line: rgba(224, 121, 106, 0.32);
-  --warn: #d3a05c;
-  --warn-soft: rgba(211, 160, 92, 0.14);
-  --warn-line: rgba(211, 160, 92, 0.28);
-  --ok: #79b98c;
-  --ok-soft: rgba(121, 185, 140, 0.14);
-  --ok-line: rgba(121, 185, 140, 0.3);
+  /* 语义色 */
+  --info: #8ab4f8;
+  --info-soft: #1f2b3d;
+  --info-hover-soft: #27374f;
+  --danger: #f28b82;
+  --danger-soft: rgba(242, 139, 130, 0.14);
+  --danger-hover-soft: rgba(242, 139, 130, 0.22);
+  --danger-line: rgba(242, 139, 130, 0.32);
+  --warn: #fdd663;
+  --warn-soft: rgba(253, 214, 99, 0.14);
+  --warn-line: rgba(253, 214, 99, 0.30);
+  --ok: #81c995;
+  --ok-soft: rgba(129, 201, 149, 0.14);
+  --ok-line: rgba(129, 201, 149, 0.30);
 
-  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --shadow-2: 0 10px 26px rgba(0, 0, 0, 0.45);
-  --shadow-3: 0 26px 70px rgba(0, 0, 0, 0.6);
+  /* MD2 阴影（暗色） */
+  --shadow-1: 0 1px 2px 0 rgba(0, 0, 0, 0.50), 0 1px 3px 0 rgba(0, 0, 0, 0.40);
+  --shadow-2: 0 2px 6px 0 rgba(0, 0, 0, 0.50), 0 1px 2px 0 rgba(0, 0, 0, 0.40);
+  --shadow-3: 0 8px 16px 0 rgba(0, 0, 0, 0.55), 0 2px 6px 0 rgba(0, 0, 0, 0.40);
 
-  --cover-placeholder: linear-gradient(140deg, #262930 0%, #1b1d22 100%);
-  --card-outline: transparent;
-  --sidebar-bg: rgba(19, 20, 23, 0.72);
-  --topbar-bg: rgba(19, 20, 23, 0.84);
-  --player-bg: rgba(23, 25, 29, 0.92);
-  --scrim: rgba(4, 5, 8, 0.66);
+  --cover-placeholder: linear-gradient(135deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.03));
+  /* 首页横幅：专辑模糊底图上盖的渐隐层（往画布色收口，保证文字可读） */
+  --hero-scrim: linear-gradient(90deg, rgba(18, 18, 18, 0) 22%, rgba(18, 18, 18, 0.62) 29%, rgba(18, 18, 18, 0.80) 55%, rgba(18, 18, 18, 0.90) 100%);
+  --sidebar-bg: #1e1e1e;
+  --topbar-bg: #1e1e1e;
+  --player-bg: #1e1e1e;
+  --scrim: rgba(0, 0, 0, 0.60);
+  --hairline: #3c4043;
+}
+
+/* MD2 亮色：浅灰画布 + 白表面 + Google 蓝 */
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --bg: #f1f3f4;
+  --bg-grad: none;
+  --surface: #ffffff;
+  --surface-2: #f8f9fa;
+  --surface-3: #e8eaed;
+  --surface-hover: #e4e6e9;
+  --border: #dadce0;
+  --border-strong: #bdc1c6;
+
+  --text: #202124;
+  --text-dim: #5f6368;
+  --text-faint: #80868b;
+
+  --accent: #1a73e8;
+  --accent-hover: #1557b0;
+  --accent-soft: #e8f0fe;
+  --accent-hover-soft: #d2e3fc;
+  --accent-line: rgba(26, 115, 232, 0.32);
+  --on-accent: #ffffff;
+
+  --info: #1a73e8;
+  --info-soft: #e8f0fe;
+  --info-hover-soft: #d2e3fc;
+  --danger: #d93025;
+  --danger-soft: #fce8e6;
+  --danger-hover-soft: #fad2cf;
+  --danger-line: rgba(217, 48, 37, 0.28);
+  --warn: #b06000;
+  --warn-soft: #fef7e0;
+  --warn-line: rgba(176, 96, 0, 0.28);
+  --ok: #188038;
+  --ok-soft: #e6f4ea;
+  --ok-line: rgba(24, 128, 56, 0.28);
+
+  /* MD2 阴影（亮色三级） */
+  --shadow-1: 0 2px 1px -1px rgba(60, 64, 67, 0.20), 0 1px 1px 0 rgba(60, 64, 67, 0.14), 0 1px 3px 0 rgba(60, 64, 67, 0.12);
+  --shadow-2: 0 2px 4px -1px rgba(60, 64, 67, 0.20), 0 4px 5px 0 rgba(60, 64, 67, 0.14), 0 1px 10px 0 rgba(60, 64, 67, 0.12);
+  --shadow-3: 0 5px 5px -3px rgba(60, 64, 67, 0.20), 0 8px 10px 1px rgba(60, 64, 67, 0.14), 0 3px 14px 2px rgba(60, 64, 67, 0.12);
+
+  --cover-placeholder: linear-gradient(135deg, rgba(32, 33, 36, 0.06), rgba(32, 33, 36, 0.02));
+  --hero-scrim: linear-gradient(90deg, rgba(241, 243, 244, 0) 22%, rgba(241, 243, 244, 0.62) 29%, rgba(241, 243, 244, 0.82) 55%, rgba(241, 243, 244, 0.92) 100%);
+  --sidebar-bg: #ffffff;
+  --topbar-bg: #ffffff;
+  --player-bg: #ffffff;
+  --scrim: rgba(32, 33, 36, 0.42);
+  --hairline: #dadce0;
+}
+
+/* ---------- 与主题无关的通用令牌 ---------- */
+:root {
+/* ---------- 间距（8dp 栅格） ---------- */
+--sp-1: 4px;
+--sp-2: 8px;
+--sp-3: 12px;
+--sp-4: 16px;
+--sp-5: 20px;
+--sp-6: 24px;
+--sp-7: 32px;
+--sp-8: 40px;
+--sp-9: 56px;
+
+/* ---------- 圆角：内容 0，图片 4，圆形图标 999 ---------- */
+--r-xs: 0;
+--r-sm: 0;
+--r-md: 0;
+--r-lg: 0;
+--r-xl: 0;
+--r-img: 4px;
+--r-full: 999px;
+
+/* ---------- 字号（MD2 层级） ---------- */
+--fs-xs: 11px;
+--fs-sm: 12px;
+--fs-md: 14px;
+--fs-lg: 16px;
+--fs-xl: 20px;
+--fs-2xl: 24px;
+--fs-3xl: 32px;
+--fs-4xl: 40px;
+
+/* ---------- 字重（MD2：Medium 500，不用 900） ---------- */
+--fw-display: 700;
+--fw-heading: 500;
+--fw-title: 500;
+--fw-label: 500;
+--fw-body: 400;
+
+/* ---------- 字体 ---------- */
+--font: "Roboto", "Noto Sans SC", "PingFang SC", "Hiragino Sans GB",
+        "Microsoft YaHei", "Segoe UI", sans-serif;
+--font-mono: "Roboto Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+
+/* ---------- 布局 ---------- */
+--sidebar-w: 240px;
+--topbar-h: 64px;
+--player-h: 80px;
+--content-max: 1320px;
+
+/* ---------- 动效 ---------- */
+--ease: cubic-bezier(0.4, 0, 0.2, 1);
+--fast: 0.16s var(--ease);
+--normal: 0.24s var(--ease);
+--slow: 0.4s var(--ease);
+--sheet: 0.32s var(--ease);
 }

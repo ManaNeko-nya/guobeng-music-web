@@ -32,6 +32,9 @@ const els = {
   volFill: document.getElementById('volume-fill'),
 };
 
+// 只在播放状态真正变化时重绘播放键图标，避免 timeupdate 高频替换节点吃掉点击。
+let lastPlayState = null;
+
 const MODES = ['order', 'shuffle', 'repeat-one'];
 
 const player = {
@@ -51,6 +54,16 @@ const player = {
 
   get playing() {
     return !audio.paused && !audio.ended;
+  },
+
+  get position() {
+    return audio.currentTime || 0;
+  },
+
+  get duration() {
+    return Number.isFinite(audio.duration) && audio.duration > 0
+      ? audio.duration
+      : Number(this.current?.duration_sec) || 0;
   },
 
   /** 播放一批歌曲；context 用于「正在播放」页显示来源。 */
@@ -229,8 +242,12 @@ const player = {
     els.cur.textContent = formatDuration(current);
     els.dur.textContent = formatDuration(duration);
     els.seek.setAttribute('aria-valuenow', String(Math.round(ratio * 100)));
-    els.play.innerHTML = icon(player.playing ? 'pause' : 'play');
-    els.play.setAttribute('aria-label', player.playing ? '暂停' : '播放');
+    const playing = player.playing;
+    if (playing !== lastPlayState) {
+      lastPlayState = playing;
+      els.play.innerHTML = icon(playing ? 'pause' : 'play');
+      els.play.setAttribute('aria-label', playing ? '暂停' : '播放');
+    }
   },
 
   renderVolume() {
@@ -278,7 +295,7 @@ export async function toggleFavorite(trackId) {
 
 /* ------------------------------ 播放队列 ------------------------------ */
 
-function openQueue() {
+export function openQueue() {
   const tracks = player.queue;
   if (!tracks.length) {
     toast('播放队列是空的', 'warn');
@@ -343,10 +360,7 @@ export function initPlayer() {
   els.heart.addEventListener('click', () => {
     if (player.current) toggleFavorite(player.current.id);
   });
-  els.title.addEventListener('click', () => emit('player:expand'));
   els.cover.addEventListener('click', () => emit('player:expand'));
-  document.getElementById('btn-expand').addEventListener('click', () => emit('player:expand'));
-  document.getElementById('btn-lyrics').addEventListener('click', () => emit('player:expand'));
   document.getElementById('btn-queue').addEventListener('click', openQueue);
 
   const seekRatio = (event) => {

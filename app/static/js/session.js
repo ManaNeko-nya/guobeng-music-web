@@ -2,7 +2,14 @@
 // 放在独立模块里，避免 api.js 与 store.js 互相引用。
 
 import { api } from './api.js';
-import { applyBootstrap, clearSession } from './store.js';
+import { applyBootstrap, applySession, clearSession } from './store.js';
+
+/** 登录/注册响应一回来就落地会话，不阻塞等待额外的 bootstrap 请求。 */
+export function applyLoginSession(result) {
+  applySession(result?.user, result?.csrf);
+  window.dispatchEvent(new CustomEvent('mw:session-changed'));
+  return result?.user || null;
+}
 
 export async function refreshSession() {
   const boot = await api.bootstrap();

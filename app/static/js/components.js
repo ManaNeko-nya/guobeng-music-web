@@ -128,6 +128,18 @@ export function trackRow(track, options = {}) {
   `;
 }
 
+/** 横向轨道里的歌曲卡片：与 trackRow 不同职责，用于最近播放 / 最新歌曲。 */
+export function trackTile(track, options = {}) {
+  const { sub = '' } = options;
+  return html`
+    <div class="track-tile" data-track-id="${track.id}" data-action="play">
+      ${raw(coverHtml(track.album?.cover_url, track.title))}
+      <div class="track-tile-title">${track.title}</div>
+      <div class="track-tile-sub">${sub || artistNames(track) || '未知艺人'}</div>
+    </div>
+  `;
+}
+
 export function listRow(options = {}) {
   const { cover = '', title = '', sub = '', actions = '', href = '', attributes = '' } = options;
   const tag = href ? 'a' : 'div';
@@ -150,7 +162,7 @@ export function sectionHead(title, options = {}) {
     <div class="section-head">
       <div class="section-title">${title}</div>
       ${raw(moreHref
-        ? '<a class="section-more" href="' + esc(moreHref) + '">' + esc(moreText) + '</a>'
+        ? '<a class="section-more" href="' + esc(moreHref) + '">' + esc(moreText) + icon('chevronRight') + '</a>'
         : '')}
     </div>
   `;

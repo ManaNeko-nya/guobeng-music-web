@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f2f2f3">
+  <meta name="theme-color" content="#1e1e1e">
   <meta name="color-scheme" content="light dark">
   <title>国崩音乐 · Guobeng Music Web</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -45,9 +45,9 @@
 
     <div class="player" id="player" hidden>
       <div class="player-left">
-        <button class="player-cover" id="player-cover" type="button" aria-label="打开正在播放"></button>
+        <button class="player-cover" id="player-cover" type="button" aria-label="展开播放页" title="展开播放页"></button>
         <div class="player-meta">
-          <button class="player-title" id="player-title" type="button">未在播放</button>
+          <div class="player-title" id="player-title">未在播放</div>
           <div class="player-artist" id="player-artist"></div>
         </div>
         <button class="icon-btn" id="player-heart" type="button" aria-label="收藏当前歌曲">
@@ -84,9 +84,6 @@
       </div>
 
       <div class="player-right">
-        <button class="icon-btn" id="btn-lyrics" type="button" aria-label="歌词">
-          <span data-icon="lyrics"></span>
-        </button>
         <button class="icon-btn" id="btn-queue" type="button" aria-label="播放队列">
           <span data-icon="queue"></span>
         </button>
@@ -98,11 +95,53 @@
             <div class="volume-fill" id="volume-fill"></div>
           </div>
         </div>
-        <button class="icon-btn" id="btn-expand" type="button" aria-label="展开播放页">
-          <span data-icon="expand"></span>
-        </button>
       </div>
       <audio id="audio" preload="metadata"></audio>
+    </div>
+  </div>
+
+  <!-- 全局播放卡片：常驻 DOM，展开/收起用 transform 做无缝动画 -->
+  <div class="player-overlay" id="player-overlay" hidden aria-hidden="true">
+    <div class="player-overlay-bg" id="overlay-bg"></div>
+    <div class="player-overlay-inner">
+      <div class="overlay-head" id="overlay-head">
+        <button class="icon-btn" id="overlay-collapse" type="button" aria-label="收起" title="收起">
+          <span data-icon="chevronDown"></span>
+        </button>
+        <button class="icon-btn" id="overlay-more" type="button" aria-label="更多" title="更多">
+          <span data-icon="more"></span>
+        </button>
+      </div>
+
+      <div class="overlay-title-row">
+        <div class="overlay-kicker" id="overlay-kicker">正在播放</div>
+        <div class="overlay-title" id="overlay-title"></div>
+        <div class="overlay-artist" id="overlay-artist"></div>
+      </div>
+
+      <div class="overlay-body">
+        <div class="overlay-cover" id="overlay-cover"></div>
+        <div class="overlay-lyrics" id="overlay-lyrics"></div>
+      </div>
+
+      <div class="overlay-controls-box">
+        <div class="overlay-timeline">
+          <div class="seek" id="overlay-seek" role="slider" aria-label="播放进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
+            <div class="seek-track"><div class="seek-fill" id="overlay-fill"></div></div>
+            <div class="seek-thumb" id="overlay-thumb"></div>
+          </div>
+          <div class="overlay-times"><span id="overlay-cur">0:00</span><span id="overlay-dur">0:00</span></div>
+        </div>
+        <div class="overlay-controls">
+          <button class="icon-btn" id="overlay-prev" type="button" aria-label="上一首" title="上一首"><span data-icon="prev"></span></button>
+          <button class="play-btn" id="overlay-toggle" type="button" aria-label="播放" title="播放/暂停"><span data-icon="play"></span></button>
+          <button class="icon-btn" id="overlay-next" type="button" aria-label="下一首" title="下一首"><span data-icon="next"></span></button>
+        </div>
+        <div class="overlay-actions">
+          <button class="icon-btn" id="overlay-queue" type="button" aria-label="播放队列" title="播放队列"><span data-icon="queue"></span></button>
+          <button class="icon-btn" id="overlay-mode" type="button" aria-label="播放模式" title="播放模式"><span data-icon="repeat"></span></button>
+        </div>
+      </div>
     </div>
   </div>
 
