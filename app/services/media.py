@@ -49,7 +49,7 @@ def open_stream(
             relative_path,
             range_header=range_header,
             method=method,
-            token=ctx.fresh_token(),
+            token=ctx.token,
             client_ip=ctx.client_ip,
             query=query,
         )
