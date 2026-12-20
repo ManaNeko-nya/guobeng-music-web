@@ -123,8 +123,21 @@ export class LyricsPanel {
     const active = nodes[index];
     if (!active) return;
     active.classList.add('is-active');
-    const top = active.offsetTop - this.container.clientHeight / 2 + active.clientHeight / 2;
-    this.container.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+    this.scrollToLine(active);
+  }
+
+  /** 把某一行滚到可视区正中。
+   *  offsetTop 是相对 offsetParent 的：全屏浮层是 position:fixed，
+   *  会顶上来当 offsetParent，算出来的滚动量会差出整块标题栏的高度。
+   *  这里用两个 rect 的差值，滚动量才对得上滚动容器本身。 */
+  scrollToLine(line) {
+    const box = this.container;
+    if (!box || !line) return;
+    const boxRect = box.getBoundingClientRect();
+    const lineRect = line.getBoundingClientRect();
+    const offset = lineRect.top - boxRect.top + box.scrollTop;
+    const top = offset - box.clientHeight / 2 + line.clientHeight / 2;
+    box.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
   }
 
   destroy() {
