@@ -11,6 +11,7 @@ import { icon } from './icons.js';
 import { handleError, showMenu, toast } from './ui.js';
 import { initPlayer, player } from './player.js';
 import { fullscreen } from './fullscreen.js';
+import { clearMediaCache, watchMedia } from './media.js';
 
 const viewEl = document.getElementById('view');
 const topbarEl = document.getElementById('topbar');
@@ -381,6 +382,8 @@ async function boot() {
 
   initPlayer();
   fullscreen.init();
+  // 本地媒体（封面/头像/音频）需要签名链接：全局观察器自动给 img[data-media] 补 src。
+  watchMedia();
 
   document.addEventListener('error', (event) => {
     const image = event.target;
@@ -420,7 +423,11 @@ async function boot() {
   }
 
   window.addEventListener('hashchange', route);
-  window.addEventListener('mw:session-changed', renderShell);
+  window.addEventListener('mw:session-changed', () => {
+    // 换账户后媒体签名要重新换（签名与令牌绑定）。
+    clearMediaCache();
+    renderShell();
+  });
   window.addEventListener('mw:profile-changed', renderShell);
   window.addEventListener('mw:theme-changed', renderTopbar);
 

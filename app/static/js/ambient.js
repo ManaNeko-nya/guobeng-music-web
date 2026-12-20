@@ -2,7 +2,7 @@
 // 取 64×64 平均色，再按 playerBaseColorFor 压暗或提亮成播放条/播放页的底色，
 // 前景色按底色亮度在深墨与白之间切换。迷你条与全屏浮层套同一套变量，颜色一致。
 
-import { mediaUrl } from './components.js';
+import { signedMediaUrl } from './media.js';
 
 const cache = new Map();
 const tokens = new WeakMap();
@@ -143,13 +143,15 @@ export function applyAmbient(element, coverUrl) {
   if (!element) return;
   const token = (tokens.get(element) || 0) + 1;
   tokens.set(element, token);
-  const url = coverUrl ? mediaUrl(coverUrl) : '';
-  if (!url) {
+  if (!coverUrl) {
     for (const name of VARS) element.style.removeProperty(name);
     return;
   }
-  loadColor(url).then((color) => {
-    if (tokens.get(element) !== token) return;
-    apply(element, paletteFor(baseColorFor(color || FALLBACK)));
+  signedMediaUrl(coverUrl).then((url) => {
+    if (!url) return;
+    return loadColor(url).then((color) => {
+      if (tokens.get(element) !== token) return;
+      apply(element, paletteFor(baseColorFor(color || FALLBACK)));
+    });
   });
 }

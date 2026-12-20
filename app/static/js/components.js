@@ -12,23 +12,24 @@ import {
   trackArtists,
 } from './format.js';
 
-/** 后端返回 /media/... ，前端统一走 BFF 的 /api/media/... */
-export function mediaUrl(url) {
-  if (!url) return '';
-  const text = String(url);
-  if (/^https?:\/\//i.test(text)) return text;
-  if (text.startsWith('/media/')) return '/api/media/' + text.slice(7);
-  return text;
+import { isMediaUrl, mediaPath, mediaUrl } from './media.js';
+export { mediaUrl };
+
+/** 图片标签：本地媒体写 data-media（由 media.js 统一签名后填 src），外链直接写 src。 */
+function imgTag(url, alt, extra = '') {
+  if (isMediaUrl(url)) {
+    return '<img data-media="' + esc(mediaPath(url)) + '" alt="' + esc(alt || '') + '"' + extra + '>';
+  }
+  return '<img src="' + esc(mediaUrl(url)) + '" alt="' + esc(alt || '') + '"' + extra + '>';
 }
 
 export function coverHtml(url, alt, options = {}) {
   const { round = false, size = '', className = '', eager = false } = options;
-  const src = mediaUrl(url);
-  const image = src
-    ? '<img src="' + esc(src) + '" alt="' + esc(alt || '') + '"' +
-      (eager ? '' : ' loading="lazy"') + ' decoding="async">'
+  const has = Boolean(url);
+  const image = has
+    ? imgTag(url, alt, eager ? '' : ' loading="lazy" decoding="async"')
     : '';
-  const letter = src
+  const letter = has
     ? '<span class="cover-letter" hidden>' + esc(initials(alt)) + '</span>'
     : '<span class="cover-letter">' + esc(initials(alt)) + '</span>';
   const classes = ['cover', round ? 'cover-round' : '', size, className].filter(Boolean).join(' ');
@@ -39,7 +40,7 @@ export function avatarHtml(person, size = 'sm') {
   const name = person?.nickname || person?.username || person?.author || person?.name || '?';
   const url = person?.avatar_url || person?.author_avatar;
   const inner = url
-    ? '<img src="' + esc(mediaUrl(url)) + '" alt="' + esc(name) + '" loading="lazy">'
+    ? imgTag(url, name, ' loading="lazy"')
     : esc(initials(name));
   return '<span class="avatar avatar-' + size + '" data-avatar>' + inner + '</span>';
 }

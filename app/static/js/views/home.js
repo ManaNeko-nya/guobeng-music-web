@@ -12,6 +12,7 @@ import {
 } from '../components.js';
 import { isLoggedIn } from '../store.js';
 import { attachTrackList } from '../tracklist.js';
+import { hydrateMedia, signedMediaUrl } from '../media.js';
 
 function shuffle(list) {
   const copy = [...list];
@@ -118,25 +119,30 @@ export async function homeView(container) {
       index = next;
       const album = featured[index];
       banner.dataset.albumId = album.id;
-      // 头图是首屏大图：不走懒加载/异步解码，失败立刻重试一次，再失败退回首字母。
+      // 头图是首屏大图：不走懒加载/异步解码，失败退回首字母。
       coverEl.innerHTML = coverHtml(album.cover_url, album.title, { eager: true });
+      hydrateMedia(coverEl);
       const img = coverEl.querySelector('img');
-      const src = img?.getAttribute('src');
-      if (img && src) {
+      // 背景模糊层与封面共用同一个签名地址。
+      const token = index;
+      if (album.cover_url) {
+        signedMediaUrl(album.cover_url).then((src) => {
+          // 轮播切走后旧签名的回调不再覆盖当前横幅。
+          if (index !== token) return;
+          backdropEl.style.backgroundImage = src
+            ? 'url("' + src.replace(/"/g, '%22') + '")'
+            : '';
+        });
+      } else {
+        backdropEl.style.backgroundImage = '';
+      }
+      if (img) {
         img.addEventListener('error', () => {
-          if (img.dataset.retried) {
-            img.hidden = true;
-            const letter = coverEl.querySelector('.cover-letter');
-            if (letter) letter.hidden = false;
-            return;
-          }
-          img.dataset.retried = '1';
-          img.src = src + (src.includes('?') ? '&' : '?') + 'retry=' + Date.now();
+          img.hidden = true;
+          const letter = coverEl.querySelector('.cover-letter');
+          if (letter) letter.hidden = false;
         });
       }
-      backdropEl.style.backgroundImage = src
-        ? 'url("' + src.replace(/"/g, '%22') + '")'
-        : '';
       titleEl.textContent = album.title;
       metaEl.textContent = albumMetaLine(album);
       dotsEl.innerHTML = featured

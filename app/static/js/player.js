@@ -4,7 +4,8 @@
 import { api } from './api.js';
 import { applyAmbient } from './ambient.js';
 import { state, emit, isFavorite, isLoggedIn } from './store.js';
-import { coverHtml, mediaUrl } from './components.js';
+import { coverHtml } from './components.js';
+import { isMediaUrl, mediaPath, signedMediaUrl } from './media.js';
 import { esc } from './dom.js';
 import { icon } from './icons.js';
 import { artistNames } from './format.js';
@@ -108,21 +109,28 @@ const player = {
     if (!track) return;
     this.index = index;
     this.retried = false;
-    const url = mediaUrl(track.audio_url);
-    if (!url) {
+    if (!track.audio_url) {
       toast('这首歌还没有音源', 'warn');
       return;
-    }
-    audio.src = url;
-    audio.load();
-    if (autoplay) {
-      audio.play().catch(() => {
-        toast('浏览器阻止了自动播放，点播放按钮继续', 'warn');
-      });
     }
     this.render();
     this.report(0, true);
     emit('player:change', { track, index, playing: this.playing });
+    // 音频地址可能是 /media/...（需要签名）或外部 http(s)。
+    const ready = isMediaUrl(track.audio_url)
+      ? signedMediaUrl(track.audio_url)
+      : Promise.resolve(track.audio_url);
+    ready.then((url) => {
+      if (!url) return;
+      if (this.current?.id !== track.id) return;
+      audio.src = url;
+      audio.load();
+      if (autoplay) {
+        audio.play().catch(() => {
+          toast('浏览器阻止了自动播放，点播放按钮继续', 'warn');
+        });
+      }
+    });
   },
 
   /** 后端关闭游客访问时媒体只认 exp/sig 签名链接，失效了就换一条再试。 */
@@ -135,8 +143,13 @@ const player = {
     }
     player.retried = true;
     try {
+      // audio-link 按歌曲换带有 exp/sig 的签名地址；外部音源原样返回。
       const link = await api.tracks.audioLink(track.id);
-      const url = link && link.url ? mediaUrl(link.url) : '';
+      const raw = link && link.url ? link.url : '';
+      let url = raw;
+      if (raw.startsWith('/media/')) {
+        url = '/api/media/' + raw.slice(7);
+      }
       if (!url) throw new Error('没有拿到可用链接');
       audio.src = url;
       audio.load();
