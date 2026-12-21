@@ -11,7 +11,7 @@ import {
   trackTile,
 } from '../components.js';
 import { isLoggedIn } from '../store.js';
-import { attachTrackList } from '../tracklist.js';
+import { attachAlbumList, attachTrackList } from '../tracklist.js';
 import { hydrateMedia, signedMediaUrl } from '../media.js';
 
 function shuffle(list) {
@@ -86,7 +86,7 @@ export async function homeView(container) {
     sections.push(
       '<section class="section">' +
       sectionHead('随机推荐', { moreHref: '#/albums', moreText: '全部专辑' }) +
-      '<div class="rail">' + random.map((album) => albumCard(album)).join('') + '</div>' +
+      '<div class="rail" id="home-albums">' + random.map((album) => albumCard(album)).join('') + '</div>' +
       '</section>',
     );
   }
@@ -159,6 +159,14 @@ export async function homeView(container) {
     }
   }
 
+  const albumsEl = container.querySelector('#home-albums');
+  if (albumsEl) {
+    attachAlbumList(albumsEl, {
+      getAlbums: () => random,
+      // 编辑完成后重载首页（保持当前路由）。
+      onChange: () => window.dispatchEvent(new HashChangeEvent('hashchange')),
+    });
+  }
   const recentEl = container.querySelector('#home-recent');
   if (recentEl) {
     attachTrackList(recentEl, { getTracks: () => recentTracks, context: '最近听过' });

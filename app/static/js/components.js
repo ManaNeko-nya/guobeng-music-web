@@ -48,7 +48,7 @@ export function avatarHtml(person, size = 'sm') {
 /* ------------------------------ 卡片 ------------------------------ */
 
 export function albumCard(album, options = {}) {
-  const { subtitle, showPlay = true, cover = '' } = options;
+  const { subtitle, showPlay = true, cover = '', showMore = true } = options;
   const artists = (album.artists || [])
     .map((item) => item.name)
     .filter(Boolean)
@@ -56,14 +56,17 @@ export function albumCard(album, options = {}) {
   const sub = subtitle ?? (artists || album.description || '');
   const coverHtml = cover || coverHtml_(album.cover_url, album.title);
   return html`
-    <a class="media-card" href="#/album/${album.id}" data-album-id="${album.id}">
-      <div class="media-card-cover">
-        ${raw(coverHtml)}
-        ${showPlay ? raw('<span class="media-card-play" data-action="play-album" data-album-id="' + album.id + '">' + icon('play') + '</span>') : ''}
-      </div>
-      <div class="media-card-title truncate">${album.title}</div>
-      <div class="media-card-sub truncate">${sub}</div>
-    </a>
+    <div class="media-card" data-album-id="${album.id}">
+      <a class="media-card-link" href="#/album/${album.id}">
+        <div class="media-card-cover">
+          ${raw(coverHtml)}
+          ${showPlay ? raw('<span class="media-card-play" data-action="play-album" data-album-id="' + album.id + '">' + icon('play') + '</span>') : ''}
+        </div>
+        <div class="media-card-title truncate">${album.title}</div>
+        <div class="media-card-sub truncate">${sub}</div>
+      </a>
+      ${showMore ? raw('<button class="media-card-more-row" type="button" data-album-action="more" data-album-id="' + album.id + '" aria-label="专辑更多" title="更多">' + icon('more') + '</button>') : ''}
+    </div>
   `;
 }
 
@@ -121,7 +124,7 @@ export function trackRow(track, options = {}) {
       </div>
       <div class="track-actions">
         <button class="icon-btn sm" data-action="play" title="播放">${raw(icon('play'))}</button>
-        ${raw(showFavorite ? '<button class="icon-btn sm" data-action="favorite" title="收藏">' + icon('heart') + '</button>' : '')}
+        ${raw(showFavorite ? '<button class="icon-btn sm" data-action="favorite" title="收藏到歌单" aria-label="收藏到歌单">' + icon('star') + '</button>' : '')}
         ${raw(extraActions)}
         <button class="icon-btn sm" data-action="more" title="更多">${raw(icon('more'))}</button>
         <span class="track-duration">${formatDuration(track.duration_sec)}</span>
@@ -135,7 +138,10 @@ export function trackTile(track, options = {}) {
   const { sub = '' } = options;
   return html`
     <div class="track-tile" data-track-id="${track.id}" data-action="play">
-      ${raw(coverHtml(track.album?.cover_url, track.title))}
+      <div class="track-tile-cover">
+        ${raw(coverHtml(track.album?.cover_url, track.title))}
+        <button class="track-tile-more" type="button" data-action="more" title="更多" aria-label="更多">${raw(icon('more'))}</button>
+      </div>
       <div class="track-tile-title">${track.title}</div>
       <div class="track-tile-sub">${sub || artistNames(track) || '未知艺人'}</div>
     </div>

@@ -11,7 +11,7 @@ import {
   trackRow,
 } from '../components.js';
 import { esc } from '../dom.js';
-import { attachTrackList } from '../tracklist.js';
+import { attachAlbumList, attachTrackList } from '../tracklist.js';
 import { handleError } from '../ui.js';
 
 const PAGE_SIZE = 20;
@@ -80,7 +80,7 @@ export async function searchView(container, ctx) {
           index: (page - 1) * PAGE_SIZE + index,
         })).join('') + '</div>';
     } else if (scope === 'album') {
-      list = '<div class="card-grid">' +
+      list = '<div class="card-grid" id="search-albums">' +
         items.map((album) => albumCard(album)).join('') + '</div>';
     } else {
       list = '<div class="card-grid">' +
@@ -98,7 +98,11 @@ export async function searchView(container, ctx) {
 
     const listEl = body.querySelector('.track-list');
     if (listEl) {
-      attachTrackList(listEl, { getTracks: () => items, context: scopeLabel });
+      attachTrackList(listEl, { getTracks: () => items, context: scopeLabel, onChange: () => load(page) });
+    }
+    const albumListEl = body.querySelector('#search-albums');
+    if (albumListEl) {
+      attachAlbumList(albumListEl, { getAlbums: () => items, onChange: () => load(page) });
     }
     body.querySelector('[data-prev]')?.addEventListener('click', () => { load(page - 1); });
     body.querySelector('[data-next]')?.addEventListener('click', () => { load(page + 1); });

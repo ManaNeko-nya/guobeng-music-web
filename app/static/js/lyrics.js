@@ -69,12 +69,16 @@ export class LyricsPanel {
     this.lines = [];
     this.activeIndex = -1;
     this.trackId = null;
+    this.scrolledOnce = false;
+    this.pendingScroll = 0;
   }
 
   async load(trackId) {
     this.trackId = trackId;
     this.lines = [];
     this.activeIndex = -1;
+    this.scrolledOnce = false;
+    this.pendingScroll = 0;
     if (!this.container) return;
     if (!trackId) {
       this.container.innerHTML = '<div class="lyrics-empty">这首歌还没有歌词</div>';
@@ -95,15 +99,18 @@ export class LyricsPanel {
       this.container.innerHTML = '<div class="lyrics-empty">这首歌还没有歌词</div>';
       return;
     }
-    this.container.innerHTML = this.lines
-      .map((line, index) =>
-        '<button class="lyrics-line" type="button" data-index="' + index + '" data-time="' + line.time + '">' +
-        '<span class="lyrics-text">' + esc(line.text) + '</span>' +
-        (line.translation
-          ? '<span class="lyrics-trans">' + esc(line.translation) + '</span>'
-          : '') +
-        '</button>')
-      .join('');
+    this.container.innerHTML =
+      '<div class="lyrics-lead"></div>' +
+      this.lines
+        .map((line, index) =>
+          '<button class="lyrics-line" type="button" data-index="' + index + '" data-time="' + line.time + '">' +
+          '<span class="lyrics-text">' + esc(line.text) + '</span>' +
+          (line.translation
+            ? '<span class="lyrics-trans">' + esc(line.translation) + '</span>'
+            : '') +
+          '</button>')
+        .join('') +
+      '<div class="lyrics-tail"></div>';
   }
 
   setTime(seconds) {
@@ -123,8 +130,35 @@ export class LyricsPanel {
     const active = nodes[index];
     if (!active) return;
     active.classList.add('is-active');
-    const top = active.offsetTop - this.container.clientHeight / 2 + active.clientHeight / 2;
-    this.container.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+    this.centerOn(active);
+  }
+
+  /** 把某一行滚到容器正中；容器尺寸为 0 时记录下来，可重复调用直到可见。 */
+  centerOn(line) {
+    if (!line || !this.container) return;
+    const containerTop = this.container.getBoundingClientRect().top;
+    const lineTop = line.getBoundingClientRect().top;
+    const viewport = this.container.clientHeight;
+    const relativeTop = lineTop - containerTop + this.container.scrollTop;
+    const target = Math.max(0, relativeTop - viewport / 2 + line.offsetHeight / 2);
+    if (viewport <= 0) {
+      this.pendingScroll = target;
+      this.pendingLine = line;
+      return;
+    }
+    const first = !this.scrolledOnce;
+    this.scrolledOnce = true;
+    this.pendingScroll = 0;
+    this.pendingLine = null;
+    this.container.scrollTo({ top: target, behavior: first ? 'auto' : 'smooth' });
+  }
+
+  /** 容器从隐藏变可见（或尺寸变化）后把行重新居中。 */
+  refresh() {
+    if (!this.lines.length) return;
+    if (this.activeIndex < 0) return;
+    const line = this.container?.querySelectorAll('.lyrics-line')[this.activeIndex];
+    this.centerOn(line);
   }
 
   destroy() {

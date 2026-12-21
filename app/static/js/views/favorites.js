@@ -91,7 +91,7 @@ async function render(container, ctx, view) {
             tracks.map((track, index) => trackRow(track, { index })).join('') +
           '</div>'
         : '<div class="panel-body">' +
-            emptyState('heart', '还没有收藏', '在歌曲上点红心就能加进来') +
+            emptyState('star', '还没有收藏', '在歌曲上点星形收藏，就能加入歌单') +
           '</div>') +
     '</div>' +
     pagerHtml(page.page, page.total_pages);
@@ -172,16 +172,49 @@ async function render(container, ctx, view) {
 
   const trackListEl = root.querySelector('#fav-tracks');
   if (trackListEl) {
-    // 出现在收藏里的歌必然已收藏，红心点亮。
-    trackListEl.querySelectorAll('[data-action="favorite"]').forEach((button) => {
-      button.classList.add('is-active');
-    });
     attachTrackList(trackListEl, {
       getTracks: () => tracks,
       context: '收藏',
       onChange: () => render(container, ctx, view),
+      // 从歌单移除只允许在此处（歌单页曲目的「更多」菜单）进行。
+      menuItems: view.listId
+        ? (track) => buildRemoveItem(track, view.listId, () => render(container, ctx, view))
+        : null,
     });
   }
+}
+
+/** 歌单内歌曲的「从歌单移除」菜单项：只移除当前歌单；若已是最后一个歌单则取消收藏。 */
+function buildRemoveItem(track, listId, onDone) {
+  return [{
+    label: '从歌单移除',
+    icon: 'trash',
+    danger: true,
+    onClick: async () => {
+      const confirmed = await confirmDialog({
+        title: '从歌单移除',
+        message: '确定把「' + (track.title || '这首歌') + '」从当前歌单中移除吗？',
+        confirmText: '移除',
+        danger: true,
+      });
+      if (!confirmed) return;
+      try {
+        const checked = await api.favorites.checkBatch([Number(track.id)]);
+        const hit = (checked || []).find((item) => Number(item.track_id) === Number(track.id));
+        const remaining = (hit?.list_ids || []).map(Number).filter((id) => id !== Number(listId));
+        if (remaining.length) {
+          await api.favorites.update(track.id, { list_ids: remaining });
+        } else {
+          // 已是最后一个歌单：直接取消这首歌的收藏。
+          await api.favorites.remove(track.id);
+        }
+        toast('已移除');
+        onDone?.();
+      } catch (error) {
+        handleError(error);
+      }
+    },
+  }];
 }
 
 /** 收藏列表的更多菜单：重命名、删除。 */

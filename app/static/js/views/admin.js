@@ -12,6 +12,7 @@ import { esc } from '../dom.js';
 import { icon } from '../icons.js';
 import { isAdmin, state } from '../store.js';
 import { handleError } from '../ui.js';
+import { attachAlbumList } from '../tracklist.js';
 
 export async function adminView(container, ctx) {
   if (!isAdmin()) {
@@ -86,8 +87,12 @@ async function loadLibrary(container) {
     const data = await api.albums.list({ page: 1, page_size: 8 });
     const items = data.items || [];
     box.innerHTML = items.length
-      ? '<div class="card-grid">' + items.map((album) => albumCard(album)).join('') + '</div>'
+      ? '<div class="card-grid" data-admin-albums>' + items.map((album) => albumCard(album)).join('') + '</div>'
       : emptyState('disc', '曲库还是空的', '后端还没有可浏览的专辑');
+    const albumListEl = box.querySelector('[data-admin-albums]');
+    if (albumListEl) {
+      attachAlbumList(albumListEl, { getAlbums: () => items, onChange: () => loadLibrary(container) });
+    }
   } catch (error) {
     handleError(error);
     box.innerHTML = errorState(error.message || '加载失败');

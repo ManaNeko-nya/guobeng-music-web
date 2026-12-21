@@ -14,7 +14,7 @@ import { esc } from '../dom.js';
 import { icon } from '../icons.js';
 import { canManage } from '../store.js';
 import { player } from '../player.js';
-import { attachTrackList } from '../tracklist.js';
+import { attachAlbumList, attachTrackList } from '../tracklist.js';
 import { handleError, toast } from '../ui.js';
 import { openArtistEditor } from '../dialogs.js';
 
@@ -68,7 +68,7 @@ export async function artistView(container, ctx) {
         '<section class="section">' +
           sectionHead('专辑') +
           (albums.length
-            ? '<div class="card-grid">' +
+            ? '<div class="card-grid" id="artist-albums">' +
               albums.map((album) => albumCard(album)).join('') +
               '</div>'
             : emptyState('disc', '还没有专辑', '这位艺人暂时没有公开的专辑')) +
@@ -81,6 +81,10 @@ export async function artistView(container, ctx) {
       '</div>';
 
     container.querySelector('[data-play-all]')?.addEventListener('click', playAll);
+    const albumListEl = container.querySelector('#artist-albums');
+    if (albumListEl) {
+      attachAlbumList(albumListEl, { getAlbums: () => artist.albums || [], onChange: () => reload() });
+    }
     container.querySelector('[data-edit]')?.addEventListener('click', () => {
       openArtistEditor({ artist, onDone: () => { reload(); } });
     });

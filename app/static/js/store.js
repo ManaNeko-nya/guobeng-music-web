@@ -5,7 +5,6 @@ export const state = {
   me: null,
   lists: [],
   listsLoaded: false,
-  favoriteIds: new Set(),
   route: null,
   backendOk: true,
 };
@@ -54,7 +53,6 @@ export function applyBootstrap(boot) {
   if (!state.me) {
     state.lists = [];
     state.listsLoaded = false;
-    state.favoriteIds.clear();
   }
   return state.me;
 }
@@ -63,13 +61,5 @@ export function clearSession() {
   state.me = null;
   state.lists = [];
   state.listsLoaded = false;
-  state.favoriteIds.clear();
 }
 
-export function setFavoriteIds(ids) {
-  state.favoriteIds = new Set((ids || []).map(Number));
-}
-
-export function isFavorite(trackId) {
-  return state.favoriteIds.has(Number(trackId));
-}

@@ -149,14 +149,18 @@
 /* ------------------------------ 卡片 ------------------------------ */
 
 .media-card {
-  display: block;
   position: relative;
   border-radius: 0;
   padding: 0;
-  transition: opacity var(--fast);
 }
-.media-card:hover .media-card-cover img { opacity: 0.85; }
-.media-card:hover .media-card-play {
+a.media-card { display: block; }
+.media-card-link {
+  display: block;
+  position: relative;
+  border-radius: 0;
+}
+.media-card-link:hover .media-card-cover img { opacity: 0.85; }
+.media-card-link:hover .media-card-play {
   opacity: 1;
   transform: translateY(0);
 }
@@ -190,11 +194,34 @@
   font-weight: var(--fw-title);
   font-size: var(--fs-md);
   margin-bottom: 2px;
+  padding-right: 26px;
 }
 .media-card-sub {
   font-size: var(--fs-sm);
   color: var(--text-faint);
+  padding-right: 26px;
 }
+/* 专辑卡「更多」：放在标题行右侧，点开可编辑专辑 / 打开管理页 */
+.media-card-more-row {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--r-full);
+  color: var(--text-faint);
+  opacity: 0.55;
+  transition: opacity var(--fast), background var(--fast), color var(--fast);
+}
+.media-card:hover .media-card-more-row,
+.media-card-more-row:focus-visible,
+.media-card-more-row:hover { opacity: 1; }
+.media-card-more-row:hover { background: var(--surface-3); color: var(--text); }
+.media-card-more-row svg { width: 15px; height: 15px; }
 
 .card-grid {
   display: grid;
@@ -604,6 +631,18 @@ a.chip:hover { background: var(--surface-hover); color: var(--text); }
 .popover button.danger { color: var(--danger); }
 .popover button.danger:hover { background: var(--danger-soft); }
 .popover button svg { width: 15px; height: 15px; }
+/* 带二级菜单的项：右侧箭头 */
+.popover button.has-sub { justify-content: space-between; }
+.popover button.has-sub::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin-left: auto;
+  border-top: 1.5px solid currentColor;
+  border-right: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  opacity: 0.55;
+}
 .popover hr {
   margin: 5px 4px;
   border: none;
@@ -818,3 +857,61 @@ a.chip:hover { background: var(--surface-hover); color: var(--text); }
   font-size: var(--fs-md);
 }
 .comment-login-hint { margin: 0; }
+
+/* ------------------------------ 收藏到歌单弹窗 ------------------------------ */
+
+.favorite-picker { display: flex; flex-direction: column; }
+/* 底部：左新建歌单，右取消 / 应用 */
+.favorite-picker-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+}
+.favorite-picker-foot [data-apply] { margin-left: auto; }
+.favorite-picker .comments-state { padding: var(--sp-5) var(--sp-3); }
+.favorite-list-rows { display: flex; flex-direction: column; }
+.favorite-list-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  width: 100%;
+  padding: 11px var(--sp-2);
+  border-bottom: 1px solid var(--border);
+  color: var(--text-dim);
+  font-size: var(--fs-md);
+  text-align: left;
+  transition: background var(--fast), color var(--fast);
+}
+.favorite-list-row:last-child { border-bottom: none; }
+.favorite-list-row:hover { background: var(--surface-2); color: var(--text); }
+.favorite-check {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--r-xs);
+  color: var(--on-accent);
+}
+.favorite-check svg { width: 14px; height: 14px; }
+.favorite-list-row.is-checked { color: var(--text); }
+.favorite-list-row.is-checked .favorite-check {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.favorite-list-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.favorite-list-count {
+  flex: none;
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}

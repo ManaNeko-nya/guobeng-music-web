@@ -11,7 +11,7 @@ import {
   trackRow,
 } from '../components.js';
 import { esc } from '../dom.js';
-import { attachTrackList } from '../tracklist.js';
+import { attachAlbumList, attachTrackList } from '../tracklist.js';
 import { handleError } from '../ui.js';
 
 const PAGE_SIZE = 20;
@@ -125,7 +125,7 @@ export async function libraryView(container, ctx) {
       list = emptyState(tab.key === 'albums' ? 'disc' : tab.key === 'artists' ? 'mic' : 'music',
         '还没有内容', '换个关键词试试');
     } else if (tab.key === 'albums') {
-      list = '<div class="card-grid">' + items.map((album) => albumCard(album)).join('') + '</div>';
+      list = '<div class="card-grid" id="library-albums">' + items.map((album) => albumCard(album)).join('') + '</div>';
     } else if (tab.key === 'artists') {
       list = '<div class="card-grid">' + items.map((artist) => artistCard(artist)).join('') + '</div>';
     } else {
@@ -147,6 +147,10 @@ export async function libraryView(container, ctx) {
     const listEl = body.querySelector('.track-list');
     if (listEl) {
       attachTrackList(listEl, { getTracks: () => items, context: tab.label });
+    }
+    const albumListEl = body.querySelector('#library-albums');
+    if (albumListEl) {
+      attachAlbumList(albumListEl, { getAlbums: () => items, onChange: () => load(page) });
     }
     body.querySelector('[data-prev]')?.addEventListener('click', () => { load(page - 1); });
     body.querySelector('[data-next]')?.addEventListener('click', () => { load(page + 1); });

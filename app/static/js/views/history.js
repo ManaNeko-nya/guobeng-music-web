@@ -8,9 +8,11 @@ import {
   listRow,
 } from '../components.js';
 import { esc } from '../dom.js';
+import { icon } from '../icons.js';
 import { artistNames, formatDuration } from '../format.js';
 import { isLoggedIn } from '../store.js';
 import { player } from '../player.js';
+import { openTrackMenu } from '../tracklist.js';
 import { confirmDialog, handleError, toast } from '../ui.js';
 
 const PAGE_SIZE = 20;
@@ -85,6 +87,14 @@ async function render(container, ctx, view) {
       } catch (error) {
         handleError(error);
       }
+      return;
+    }
+
+    if (button.dataset.action === 'track-more' && item.track) {
+      openTrackMenu(button, item.track, {
+        context: '播放历史',
+        onChange: () => render(container, ctx, view),
+      });
     }
   });
 
@@ -137,6 +147,8 @@ function historyRow(item) {
       (item.completed ? '<span class="badge badge-ok">已听完</span>' : '') +
       '<button class="btn btn-sm" type="button" data-action="resume" data-history-id="' +
         item.id + '">继续播放</button>' +
+      '<button class="icon-btn sm" type="button" data-action="track-more" data-history-id="' +
+        item.id + '" title="更多" aria-label="更多">' + icon('more') + '</button>' +
       '<button class="btn btn-sm btn-ghost" type="button" data-action="remove" data-history-id="' +
         item.id + '">删除</button>',
   });

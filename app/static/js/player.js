@@ -3,13 +3,14 @@
 
 import { api } from './api.js';
 import { applyAmbient } from './ambient.js';
-import { state, emit, isFavorite, isLoggedIn } from './store.js';
+import { emit, isLoggedIn } from './store.js';
 import { coverHtml } from './components.js';
 import { isMediaUrl, mediaPath, signedMediaUrl } from './media.js';
 import { esc } from './dom.js';
 import { icon } from './icons.js';
 import { artistNames } from './format.js';
 import { handleError, openModal, toast } from './ui.js';
+import { openFavoritePicker } from './favorites.js';
 
 const audio = document.getElementById('audio');
 const bar = document.getElementById('player');
@@ -254,7 +255,8 @@ const player = {
 
   render() {
     const track = player.current;
-    bar.hidden = !track;
+    bar.hidden = false;
+    bar.classList.toggle('is-empty', !track);
     if (!track) {
       els.title.textContent = '未在播放';
       els.artist.textContent = '';
@@ -264,7 +266,11 @@ const player = {
     els.cover.innerHTML = coverHtml(track.album?.cover_url, track.title);
     els.title.textContent = track.title;
     els.artist.textContent = artistNames(track);
-    els.heart.classList.toggle('is-active', isFavorite(track.id));
+    // 收藏按钮固定星形；是否已收藏由点击后弹出的歌单勾选状态决定，按钮本身不做判定。
+    els.heart.classList.remove('is-active');
+    els.heart.innerHTML = icon('star');
+    els.heart.title = '收藏到歌单';
+    els.heart.setAttribute('aria-label', '收藏到歌单');
     if (ambientTrackId !== track.id) {
       ambientTrackId = track.id;
       applyAmbient(bar, track.album?.cover_url);
@@ -306,35 +312,6 @@ function renderMode() {
 }
 
 /* ------------------------------ 收藏 ------------------------------ */
-
-export async function toggleFavorite(trackId) {
-  if (!isLoggedIn()) {
-    toast('请先登录', 'warn');
-    return false;
-  }
-  try {
-    if (isFavorite(trackId)) {
-      await api.favorites.remove(trackId);
-      state.favoriteIds.delete(Number(trackId));
-      toast('已取消收藏');
-    } else {
-      const lists = await api.favorites.lists();
-      if (!lists.length) {
-        toast('请先在收藏页创建一个列表', 'warn');
-        return false;
-      }
-      await api.favorites.add({ track_id: trackId, list_ids: [lists[0].id] });
-      state.favoriteIds.add(Number(trackId));
-      toast('已收藏');
-    }
-    emit('favorites:changed');
-    if (player.current?.id === Number(trackId)) player.render();
-    return true;
-  } catch (error) {
-    handleError(error);
-    return false;
-  }
-}
 
 /* ------------------------------ 播放队列 ------------------------------ */
 
@@ -400,7 +377,8 @@ export function initPlayer() {
   els.mode.addEventListener('click', () => player.cycleMode());
   els.mute.addEventListener('click', () => player.toggleMute());
   els.heart.addEventListener('click', () => {
-    if (player.current) toggleFavorite(player.current.id);
+    if (!player.current) return;
+    openFavoritePicker(player.current);
   });
   els.cover.addEventListener('click', () => emit('player:expand'));
   document.getElementById('btn-queue').addEventListener('click', openQueue);

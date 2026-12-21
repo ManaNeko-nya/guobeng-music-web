@@ -212,9 +212,8 @@ export function promptDialog(options = {}) {
 
 /* ------------------------------ 浮层菜单 ------------------------------ */
 
-export function showMenu(anchor, items) {
-  document.querySelectorAll('.popover').forEach((item) => item.remove());
-
+/** 构造一个浮层菜单节点；onPick(item) 在点中某项时回调。 */
+function buildMenu(items, onPick) {
   const menu = document.createElement('div');
   menu.className = 'popover';
   for (const item of items) {
@@ -225,13 +224,57 @@ export function showMenu(anchor, items) {
     const button = document.createElement('button');
     button.type = 'button';
     if (item.danger) button.className = 'danger';
+    if (item.hint) button.title = item.hint;
     button.innerHTML = (item.icon ? icon(item.icon) : '') + '<span>' + esc(item.label) + '</span>';
-    button.addEventListener('click', () => {
-      close();
-      item.onClick?.();
+    if (item.submenu && item.submenu.length) {
+      button.classList.add('has-sub');
+      button.setAttribute('aria-haspopup', 'true');
+      let sub = null;
+      let closeTimer = null;
+      const closeSub = () => { if (sub) { sub.remove(); sub = null; } };
+      const openSub = () => {
+        closeSub();
+        const rect = button.getBoundingClientRect();
+        sub = buildMenu(item.submenu, (picked) => onPick(picked));
+        document.getElementById('menu-root').append(sub);
+        const subRect = sub.getBoundingClientRect();
+        let left = rect.right + 4;
+        if (left + subRect.width > window.innerWidth - 8) left = rect.left - subRect.width - 4;
+        if (left < 8) left = 8;
+        let top = rect.top;
+        if (top + subRect.height > window.innerHeight - 8) {
+          top = Math.max(8, window.innerHeight - subRect.height - 8);
+        }
+        sub.style.left = left + 'px';
+        sub.style.top = top + 'px';
+        sub.addEventListener('pointerenter', () => clearTimeout(closeTimer));
+        sub.addEventListener('pointerleave', () => { closeTimer = setTimeout(closeSub, 160); });
+      };
+      button.addEventListener('pointerenter', openSub);
+      button.addEventListener('pointerleave', () => { closeTimer = setTimeout(closeSub, 160); });
+      button.addEventListener('click', (event) => {
+        event.stopPropagation();
+        if (sub) closeSub(); else openSub();
+      });
+      menu.append(button);
+      continue;
+    }
+    button.addEventListener('click', (event) => {
+      event.stopPropagation();
+      onPick(item);
     });
     menu.append(button);
   }
+  return menu;
+}
+
+export function showMenu(anchor, items) {
+  document.querySelectorAll('.popover').forEach((item) => item.remove());
+
+  const menu = buildMenu(items, (item) => {
+    close();
+    item.onClick?.();
+  });
   document.getElementById('menu-root').append(menu);
 
   const rect = anchor.getBoundingClientRect();
@@ -246,7 +289,7 @@ export function showMenu(anchor, items) {
   menu.style.top = top + 'px';
 
   function close() {
-    menu.remove();
+    document.querySelectorAll('.popover').forEach((node) => node.remove());
     document.removeEventListener('pointerdown', onOutside, true);
     document.removeEventListener('keydown', onKey);
     window.removeEventListener('scroll', close, true);

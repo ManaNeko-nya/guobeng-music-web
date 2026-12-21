@@ -149,7 +149,15 @@ function initEvents() {
     renderMode();
   });
   els.more.addEventListener('click', (event) => {
-    if (player.current) openTrackMenu(event.currentTarget, player.current);
+    if (!player.current) return;
+    openTrackMenu(event.currentTarget, player.current, {
+      onChange: (updated) => {
+        // 编辑完成后同步队列里的这首歌，避免浮层仍显示旧标题。
+        const index = player.queue.findIndex((item) => item.id === updated.id);
+        if (index >= 0 && updated) player.queue[index] = { ...player.queue[index], ...updated };
+        if (open) renderTrack();
+      },
+    });
   });
   els.lyrics.addEventListener('click', (event) => {
     const line = event.target.closest('[data-time]');
@@ -181,7 +189,12 @@ export const fullscreen = {
     renderTrack();
     const activePanel = new LyricsPanel(els.lyrics);
     panel = activePanel;
-    activePanel.load(player.current.id).then(() => activePanel.setTime(player.position));
+    activePanel.load(player.current.id).then(() => {
+      activePanel.setTime(player.position);
+      // 浮层刚展开时尺寸可能还没落定：下一帧与过渡结束后各补一次居中。
+      requestAnimationFrame(() => activePanel.refresh());
+      setTimeout(() => activePanel.refresh(), 360);
+    });
     offTime = on('player:time', (seconds) => {
       panel?.setTime(seconds);
       renderProgress();
@@ -189,7 +202,10 @@ export const fullscreen = {
     offChange = on('player:change', () => {
       if (player.current?.id !== lastTrackId) {
         renderTrack();
-        panel?.load(player.current?.id);
+        panel?.load(player.current?.id).then(() => {
+          panel?.setTime(player.position);
+          requestAnimationFrame(() => panel?.refresh());
+        });
       } else {
         renderProgress();
       }

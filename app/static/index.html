@@ -74,8 +74,8 @@
           <button class="icon-btn" id="btn-mode" type="button" aria-label="顺序播放" title="顺序播放">
             <span data-icon="orderPlay"></span>
           </button>
-          <button class="icon-btn" id="player-heart" type="button" aria-label="收藏当前歌曲" title="收藏">
-            <span data-icon="heart"></span>
+          <button class="icon-btn" id="player-heart" type="button" aria-label="收藏到歌单" title="收藏到歌单">
+            <span data-icon="star"></span>
           </button>
           <button class="icon-btn" id="btn-queue" type="button" aria-label="播放队列" title="播放队列">
             <span data-icon="queue"></span>
@@ -102,20 +102,21 @@
         <button class="icon-btn" id="overlay-collapse" type="button" aria-label="收起" title="收起">
           <span data-icon="chevronDown"></span>
         </button>
+        <div class="overlay-head-kicker" id="overlay-kicker">正在播放</div>
         <button class="icon-btn" id="overlay-more" type="button" aria-label="更多" title="更多">
           <span data-icon="more"></span>
         </button>
       </div>
 
-      <div class="overlay-title-row">
-        <div class="overlay-kicker" id="overlay-kicker">正在播放</div>
-        <div class="overlay-title" id="overlay-title"></div>
-        <div class="overlay-artist" id="overlay-artist"></div>
-      </div>
-
       <div class="overlay-body">
         <div class="overlay-cover" id="overlay-cover"></div>
-        <div class="overlay-lyrics" id="overlay-lyrics"></div>
+        <div class="overlay-side">
+          <div class="overlay-meta">
+            <div class="overlay-title" id="overlay-title"></div>
+            <div class="overlay-artist" id="overlay-artist"></div>
+          </div>
+          <div class="overlay-lyrics" id="overlay-lyrics"></div>
+        </div>
       </div>
 
       <div class="overlay-controls-box">
