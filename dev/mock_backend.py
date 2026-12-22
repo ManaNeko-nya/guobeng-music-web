@@ -18,6 +18,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 USERS = {
+    "root": {
+        "id": "00000000-0000-0000-0000-000000000000",
+        "username": "root",
+        "nickname": "超级管理员",
+        "avatar_url": None,
+        "bio": "本地模拟 root",
+        "role": "root",
+        "created_at": "2026-01-01T00:00:00",
+        "last_login_at": None,
+    },
     "admin": {
         "id": "11111111-1111-1111-1111-111111111111",
         "username": "admin",
@@ -26,6 +36,16 @@ USERS = {
         "bio": "本地模拟账号",
         "role": "admin",
         "created_at": "2026-01-01T00:00:00",
+        "last_login_at": None,
+    },
+    "alice": {
+        "id": "22222222-2222-2222-2222-222222222222",
+        "username": "alice",
+        "nickname": "普通用户",
+        "avatar_url": None,
+        "bio": None,
+        "role": "user",
+        "created_at": "2026-02-01T00:00:00",
         "last_login_at": None,
     }
 }
@@ -71,7 +91,6 @@ def album(aid: int, title: str, artist_id: int, artists: list[dict], tags: list[
         "updated_at": "2026-02-01T00:00:00",
         "artist": artists[0],
         "artists": artists,
-        "owner_id": USERS["admin"]["id"],
     }
 
 
@@ -271,6 +290,15 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self.send_json(ok(me))
             return
+        if rest == "/users":
+            if not me or me.get("role") != "root":
+                self.send_json(fail(403 if me else 401, "需要 root 权限"), 403 if me else 401)
+                return
+            q = str(query.get("q", "") or "").lower()
+            items = [u for u in USERS.values()
+                     if not q or q in u["username"].lower() or q in (u.get("nickname") or "").lower()]
+            self.send_json(ok(page(items, int(query.get("page", 1)), int(query.get("page_size", 20)))))
+            return
         if rest.startswith("/users/"):
             for user in USERS.values():
                 if user["id"] == rest.split("/")[-1]:
@@ -283,12 +311,6 @@ class Handler(BaseHTTPRequestHandler):
             items = [a for a in ALBUMS if a["is_public"]]
             self.send_json(ok(page(self.filter_albums(items, query), int(query.get("page", 1)),
                                    int(query.get("page_size", 20)))))
-            return
-        if rest == "/albums/mine":
-            if not me:
-                self.send_json(fail(401, "未登录"), 401)
-                return
-            self.send_json(ok(page(ALBUMS, int(query.get("page", 1)), int(query.get("page_size", 20)))))
             return
         if rest == "/albums/recommendations":
             self.send_json(ok({"items": ALBUMS[:int(query.get("limit", 12))]}))
@@ -314,12 +336,6 @@ class Handler(BaseHTTPRequestHandler):
         if rest == "/artists":
             self.send_json(ok(page(self.filter_artists(ARTISTS, query), int(query.get("page", 1)),
                                    int(query.get("page_size", 20)))))
-            return
-        if rest == "/artists/mine":
-            if not me:
-                self.send_json(fail(401, "未登录"), 401)
-                return
-            self.send_json(ok(page(ARTISTS, 1, 20)))
             return
 
         match = re.fullmatch(r"/artists/(\d+)", rest)
@@ -570,6 +586,24 @@ class Handler(BaseHTTPRequestHandler):
             HISTORY.clear()
             self.send_json(ok({"deleted": 0}))
             return
+        match = re.fullmatch(r"/users/([^/]+)", rest)
+        if match:
+            if not me:
+                self.send_json(fail(401, "未登录"), 401)
+                return
+            if me.get("role") != "root":
+                self.send_json(fail(403, "需要 root 权限"), 403)
+                return
+            target = next((u for u in USERS.values() if u["id"] == match.group(1)), None)
+            if not target:
+                self.send_json(fail(404, "用户不存在"), 404)
+                return
+            if target.get("role") == "root":
+                self.send_json(fail(403, "不能删除 root 账户"), 403)
+                return
+            del USERS[target["username"]]
+            self.send_json(ok({"deleted": target["id"]}))
+            return
         self.send_json(fail(404, "接口不存在"), 404)
 
     def do_PATCH(self):
@@ -585,6 +619,25 @@ class Handler(BaseHTTPRequestHandler):
                 if key in body:
                     me[key] = body[key]
             self.send_json(ok(me))
+            return
+        match = re.fullmatch(r"/users/([^/]+)", rest)
+        if match:
+            if me.get("role") != "root":
+                self.send_json(fail(403, "需要 root 权限"), 403)
+                return
+            target = next((u for u in USERS.values() if u["id"] == match.group(1)), None)
+            if not target:
+                self.send_json(fail(404, "用户不存在"), 404)
+                return
+            role = str(body.get("role") or "")
+            if role not in ("user", "admin"):
+                self.send_json(fail(422, "role 只能是 user 或 admin"), 422)
+                return
+            if target.get("role") == "root":
+                self.send_json(fail(403, "不能修改 root 账户的角色"), 403)
+                return
+            target["role"] = role
+            self.send_json(ok(target))
             return
         match = re.fullmatch(r"/albums/(\d+)", rest)
         if match:

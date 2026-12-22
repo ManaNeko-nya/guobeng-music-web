@@ -32,9 +32,16 @@ export async function manageView(container, ctx) {
       emptyState(
         'lock',
         '请先登录',
-        '登录后才能管理自己的作品',
+        '登录后才能进入作品管理',
         '<a class="btn btn-primary" href="#/login">去登录</a>',
       ) +
+      '</div>';
+    return;
+  }
+  // 2.13.0 起内容（艺人/专辑/歌曲/歌词）管理只对管理员开放；普通用户只读公开内容。
+  if (!isAdmin()) {
+    container.innerHTML = '<div class="page">' +
+      emptyState('lock', '没有权限', '内容管理仅对管理员开放') +
       '</div>';
     return;
   }
@@ -50,7 +57,6 @@ export async function manageView(container, ctx) {
     tracks: [],
     albums: [],
     artists: [],
-    allAlbums: [],
     trackListEl: null,
   };
 
@@ -72,7 +78,7 @@ async function renderOverview(root, view) {
     '<div class="page-head">' +
       '<div class="grow">' +
         '<div class="page-title">作品管理</div>' +
-        '<div class="page-sub">创建与维护你的专辑、艺人和曲目</div>' +
+        '<div class="page-sub">管理全部专辑、艺人与曲目</div>' +
       '</div>' +
       '<div class="page-head-actions">' +
         '<button class="btn btn-primary" type="button" data-action="create-album">' +
@@ -81,99 +87,28 @@ async function renderOverview(root, view) {
           icon('plus') + '新建艺人</button>' +
       '</div>' +
     '</div>' +
-    '<div class="section">' + sectionHead('我的专辑') +
-      '<div data-list="mine-albums">' + skeletonRows(3) + '</div>' +
+    '<div class="section">' + sectionHead('全部专辑') +
+      '<div data-list="all-albums">' + skeletonRows(3) + '</div>' +
     '</div>' +
-    '<div class="section">' + sectionHead('我的艺人') +
-      '<div data-list="mine-artists">' + skeletonRows(2) + '</div>' +
-    '</div>' +
-    (isAdmin()
-      ? '<div class="section">' + sectionHead('全库专辑') +
-          '<div data-list="all-albums">' + skeletonRows(3) + '</div>' +
-        '</div>'
-      : '');
+    '<div class="section">' + sectionHead('全部艺人') +
+      '<div data-list="all-artists">' + skeletonRows(2) + '</div>' +
+    '</div>';
 
   await loadOverview(root, view);
 }
 
 async function loadOverview(root, view) {
-  const jobs = [
-    fillList(root, 'mine-albums', () => api.albums.mine({ page: 1, page_size: PAGE_SIZE }), (data) => {
+  await Promise.all([
+    fillList(root, 'all-albums', () => api.albums.list({ page: 1, page_size: PAGE_SIZE }), (data) => {
       view.albums = data.items || [];
       return view.albums.map(albumRowHtml).join('');
-    }, emptyState('disc', '还没有专辑', '点击右上角「新建专辑」创建第一张专辑')),
+    }, emptyState('disc', '曲库还是空的', '点击右上角「新建专辑」创建第一张专辑')),
 
-    fillList(root, 'mine-artists', () => api.artists.mine({ page: 1, page_size: PAGE_SIZE }), (data) => {
+    fillList(root, 'all-artists', () => api.artists.list({ page: 1, page_size: PAGE_SIZE }), (data) => {
       view.artists = data.items || [];
       return view.artists.map(artistRowHtml).join('');
     }, emptyState('mic', '还没有艺人', '点击右上角「新建艺人」创建第一个艺人')),
-  ];
-
-  if (isAdmin()) {
-    jobs.push(fillList(root, 'all-albums', () => api.albums.list({ page: 1, page_size: PAGE_SIZE }), (data) => {
-      view.allAlbums = data.items || [];
-      return view.allAlbums.map(albumRowHtml).join('');
-    }, emptyState('disc', '曲库是空的', '后端还没有任何专辑')));
-  }
-
-  await Promise.all(jobs);
-}
-
-async function fillList(root, key, loader, render, empty) {
-  const box = root.querySelector('[data-list="' + key + '"]');
-  if (!box) return;
-  try {
-    const data = await loader();
-    const content = render(data);
-    box.innerHTML = content || empty;
-  } catch (error) {
-    handleError(error);
-    box.innerHTML = errorState(error.message || '加载失败');
-  }
-}
-
-function albumRowHtml(album) {
-  const artists = (album.artists || []).map((item) => item.name).filter(Boolean).join(' / ') ||
-    album.artist?.name || '未知艺人';
-  const isPublic = album.is_public !== false;
-
-  const title = html`<a href="#/album/${album.id}">${album.title}</a>${raw(
-    isPublic ? '' : ' <span class="badge badge-warn">私有</span>',
-  )}`;
-  const sub = html`${artists} · ${album.track_count ?? 0} 首 · ${isPublic ? '公开' : '私有'}`;
-
-  const actions =
-    '<button class="icon-btn" type="button" data-action="edit-album" data-id="' + esc(album.id) +
-      '" title="编辑专辑">' + icon('edit') + '</button>' +
-    '<button class="icon-btn" type="button" data-action="manage-album" data-id="' + esc(album.id) +
-      '" title="管理曲目">' + icon('music') + '</button>' +
-    '<button class="icon-btn" type="button" data-action="remove-album" data-id="' + esc(album.id) +
-      '" title="删除专辑">' + icon('trash') + '</button>';
-
-  return listRow({
-    cover: coverHtml(album.cover_url, album.title, { size: 'cover-sm' }),
-    title,
-    sub,
-    actions,
-  });
-}
-
-function artistRowHtml(artist) {
-  const title = html`<a href="#/artist/${artist.id}">${artist.name}</a>`;
-  const sub = html`${artist.album_count ?? 0} 张专辑 · ${artist.track_count ?? 0} 首`;
-
-  const actions =
-    '<button class="icon-btn" type="button" data-action="edit-artist" data-id="' + esc(artist.id) +
-      '" title="编辑艺人">' + icon('edit') + '</button>' +
-    '<button class="icon-btn" type="button" data-action="remove-artist" data-id="' + esc(artist.id) +
-      '" title="删除艺人">' + icon('trash') + '</button>';
-
-  return listRow({
-    cover: coverHtml(artist.cover_url, artist.name, { round: true, size: 'cover-sm' }),
-    title,
-    sub,
-    actions,
-  });
+  ]);
 }
 
 /* ------------------------------ 单张专辑 ------------------------------ */
@@ -359,7 +294,7 @@ async function handleOverviewAction(action, id, view, root) {
     const confirmed = await confirmDialog({
       title: '删除专辑',
       message: '确定要删除专辑「' + (album?.title || '') +
-        '」吗？专辑下的歌曲、评论、收藏与播放历史会一并删除。',
+        '」吗？专辑下必须没有歌曲才能删除（请先删除其中的歌曲）。',
       confirmText: '删除',
       danger: true,
     });
@@ -385,7 +320,7 @@ async function handleOverviewAction(action, id, view, root) {
     const confirmed = await confirmDialog({
       title: '删除艺人',
       message: '确定要删除艺人「' + (artist?.name || '') +
-        '」吗？该艺人名下的专辑与歌曲会一并删除。',
+        '」吗？仍有专辑以该艺人为主艺人时无法删除（请先把这些专辑改挂其他主艺人）；仅合作关联会被解除。',
       confirmText: '删除',
       danger: true,
     });
@@ -421,7 +356,7 @@ async function handleAlbumAction(action, button, view, root) {
     const confirmed = await confirmDialog({
       title: '删除专辑',
       message: '确定要删除专辑「' + (album.title || '') +
-        '」吗？专辑下的歌曲、评论、收藏与播放历史会一并删除。',
+        '」吗？专辑下必须没有歌曲才能删除（请先删除其中的歌曲）。',
       confirmText: '删除',
       danger: true,
     });
@@ -467,7 +402,5 @@ async function moveTrack(button, action, view, root) {
 }
 
 function findAlbum(view, id) {
-  return view.albums.find((item) => item.id === id) ||
-    view.allAlbums.find((item) => item.id === id) ||
-    null;
+  return view.albums.find((item) => item.id === id) || null;
 }

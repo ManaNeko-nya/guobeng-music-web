@@ -10,9 +10,10 @@ import {
 } from '../components.js';
 import { esc } from '../dom.js';
 import { icon } from '../icons.js';
-import { isAdmin, state } from '../store.js';
+import { isAdmin, isRoot, state } from '../store.js';
 import { handleError } from '../ui.js';
 import { attachAlbumList } from '../tracklist.js';
+import { adminUsersSectionHtml, bindAdminUsers } from './admin-users.js';
 
 export async function adminView(container, ctx) {
   if (!isAdmin()) {
@@ -75,9 +76,11 @@ export async function adminView(container, ctx) {
     '<div class="section">' + sectionHead('曲库概览') +
       '<div data-library>' + skeletonCards(8) + '</div>' +
     '</div>' +
+    (isRoot() ? adminUsersSectionHtml() : '') +
   '</div>';
 
   await loadLibrary(container);
+  if (isRoot()) bindAdminUsers(container);
 }
 
 async function loadLibrary(container) {

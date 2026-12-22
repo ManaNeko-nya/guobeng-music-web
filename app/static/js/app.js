@@ -85,7 +85,8 @@ function navGroups() {
     {
       label: '工作台',
       items: [
-        ['/manage', '作品管理', 'upload'],
+        // 内容管理仅管理员可用（2.13.0 起内容无所有者）
+        ...(isAdmin() ? [['/manage', '作品管理', 'upload']] : []),
         ['/me', '账号', 'user'],
       ],
     },
@@ -187,7 +188,7 @@ function renderTopbar() {
     }));
     showMenu(event.currentTarget, [
       { label: '账号与安全', icon: 'user', onClick: () => navigate('/me') },
-      { label: '作品管理', icon: 'upload', onClick: () => navigate('/manage') },
+      ...(isAdmin() ? [{ label: '作品管理', icon: 'upload', onClick: () => navigate('/manage') }] : []),
       ...(isAdmin() ? [{ label: '系统控制台', icon: 'shield', onClick: () => navigate('/admin') }] : []),
       { divider: true },
       ...accountItems,

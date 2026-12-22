@@ -74,3 +74,25 @@ def change_password():
 @bp.get("/api/auth/users/<uuid>")
 def public_profile(uuid: str):
     return ok(accounts.public_profile(ctx(), uuid))
+
+
+# ------------------------------ 账户管理（仅 root） ------------------------------
+
+@bp.get("/api/admin/users")
+def admin_list_users():
+    require_login()
+    from .helpers import query_params
+
+    return ok(accounts.list_users(ctx(), query_params()))
+
+
+@bp.patch("/api/admin/users/<uuid>")
+def admin_update_user(uuid: str):
+    require_login()
+    return ok(accounts.update_user_role(ctx(), uuid, body().get("role")))
+
+
+@bp.delete("/api/admin/users/<uuid>")
+def admin_delete_user(uuid: str):
+    require_login()
+    return ok(accounts.delete_user(ctx(), uuid))

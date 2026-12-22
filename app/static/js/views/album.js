@@ -11,7 +11,7 @@ import {
 import { esc } from '../dom.js';
 import { icon } from '../icons.js';
 import { albumTypeLabel, formatDate } from '../format.js';
-import { canManage, isLoggedIn } from '../store.js';
+import { isAdmin, isLoggedIn } from '../store.js';
 import { player } from '../player.js';
 import { attachTrackList } from '../tracklist.js';
 import { handleError, showMenu, toast } from '../ui.js';
@@ -32,7 +32,7 @@ export async function albumView(container, ctx) {
   }
 
   const tracks = album.tracks || [];
-  const owned = canManage(album.owner_id);
+  const owned = isAdmin();
   const artists = album.artists || [];
 
   const infoRows = [

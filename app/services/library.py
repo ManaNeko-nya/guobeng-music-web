@@ -176,11 +176,6 @@ def list_albums(ctx: Context, params: dict[str, Any]) -> dict[str, Any]:
     return normalize_page(data, normalize_album)
 
 
-def my_albums(ctx: Context, params: dict[str, Any]) -> dict[str, Any]:
-    data = ctx.json("GET", "/albums/mine", query=params)
-    return normalize_page(data, normalize_album)
-
-
 def recommended_albums(ctx: Context, params: dict[str, Any]) -> list[dict[str, Any]]:
     data = ctx.json("GET", "/albums/recommendations", query=params) or []
     items = data.get("items") if isinstance(data, dict) else data
@@ -191,17 +186,14 @@ def album_detail(ctx: Context, album_id: int, *, count_view: bool = True) -> dic
     query = {} if count_view else {"count_view": "false"}
     data = ctx.json("GET", f"/albums/{album_id}", query=query) or {}
     album = normalize_album(data)
-    owner_id = data.get("owner_id")
-    album["owner_id"] = owner_id
     # 详情曲目来自 tracks_out，不含 album；回填专辑概要，使其与其它接口的
-    # TrackWithAlbum 一致，封面/所属专辑/所有权判断才有数据可用。
+    # TrackWithAlbum 一致（2.13.0 起内容无所有者，不再有 owner_id）。
     brief = {
         "id": album.get("id"),
         "title": album.get("title"),
         "cover_url": album.get("cover_url"),
         "artist": album.get("artist"),
         "artists": album.get("artists"),
-        "owner_id": owner_id,
     }
     tracks = []
     for raw in (data.get("tracks") or []):
@@ -281,17 +273,10 @@ def list_artists(ctx: Context, params: dict[str, Any]) -> dict[str, Any]:
     return normalize_page(data, normalize_artist)
 
 
-def my_artists(ctx: Context, params: dict[str, Any]) -> dict[str, Any]:
-    """我创建的艺人。"""
-    data = ctx.json("GET", "/artists/mine", query=params)
-    return normalize_page(data, normalize_artist)
-
-
 def artist_detail(ctx: Context, artist_id: int) -> dict[str, Any]:
     data = ctx.json("GET", f"/artists/{artist_id}") or {}
     artist = normalize_artist(data)
     artist["albums"] = [normalize_album(item) for item in (data.get("albums") or [])]
-    artist["owner_id"] = data.get("owner_id")
     return artist
 
 

@@ -30,12 +30,6 @@ def create_album():
     return ok(library.create_album(ctx(), body()))
 
 
-@bp.get("/api/albums/mine")
-def my_albums():
-    require_login()
-    return ok(library.my_albums(ctx(), query_params()))
-
-
 @bp.get("/api/albums/recommendations")
 def recommended_albums():
     return ok(library.recommended_albums(ctx(), query_params()))
@@ -85,12 +79,6 @@ def list_artists():
 def create_artist():
     require_login()
     return ok(library.create_artist(ctx(), body()))
-
-
-@bp.get("/api/artists/mine")
-def my_artists():
-    require_login()
-    return ok(library.my_artists(ctx(), query_params()))
 
 
 @bp.get("/api/artists/<int:artist_id>")

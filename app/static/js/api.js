@@ -229,11 +229,17 @@ export const api = {
     publicProfile: (uuid) => get('/api/auth/users/' + encodeURIComponent(uuid)),
   },
 
+  /** 账户管理（仅 root）：列表/改角色/删除。 */
+  admin: {
+    users: (params) => get('/api/admin/users' + qs(params)),
+    setRole: (uuid, role) => patch('/api/admin/users/' + encodeURIComponent(uuid), { role }),
+    removeUser: (uuid) => del('/api/admin/users/' + encodeURIComponent(uuid)),
+  },
+
   search: (params) => get('/api/search' + qs(params)),
 
   albums: {
     list: (params) => get('/api/albums' + qs(params)),
-    mine: (params) => get('/api/albums/mine' + qs(params)),
     recommended: (params) => get('/api/albums/recommendations' + qs(params)),
     detail: (id) => get('/api/albums/' + id),
     create: (payload) => post('/api/albums', payload),
@@ -245,7 +251,6 @@ export const api = {
 
   artists: {
     list: (params) => get('/api/artists' + qs(params)),
-    mine: (params) => get('/api/artists/mine' + qs(params)),
     detail: (id) => get('/api/artists/' + id),
     tracks: (id, params) => get('/api/artists/' + id + '/tracks' + qs(params)),
     create: (payload) => post('/api/artists', payload),

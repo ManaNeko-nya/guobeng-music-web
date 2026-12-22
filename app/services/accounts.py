@@ -53,10 +53,11 @@ def register(ctx: Context, username: str, password: str, nickname: str = "") -> 
     if nickname.strip():
         payload["nickname"] = nickname.strip()
     # 注册同样要写库+发令牌，给登录一样的时间预算。
+    # 带 root 令牌时后端会绕过 allow_registration=false，因此透传当前令牌（有才带）。
     data = ctx.json(
         "POST",
         "/auth/register",
-        auth=False,
+        auth=bool(ctx.token),
         json_body=payload,
         timeout=ctx.backend.cfg.login_timeout_sec,
     ) or {}
@@ -134,6 +135,38 @@ def change_password(ctx: Context, old_password: str, new_password: str) -> dict[
 
 def public_profile(ctx: Context, uuid: str) -> dict[str, Any]:
     return ctx.json("GET", f"/users/{uuid}") or {}
+
+
+# ------------------------------ 账户管理（仅 root） ------------------------------
+
+def list_users(ctx: Context, params: dict[str, Any]) -> dict[str, Any]:
+    """分页列出账户；q 按用户名/昵称模糊查询（后端校验 root 权限）。"""
+    query: dict[str, Any] = {}
+    for key in ("page", "page_size", "q"):
+        value = params.get(key)
+        if value not in (None, ""):
+            query[key] = value
+    data = ctx.json("GET", "/users", query=query or None) or {}
+    items = [item for item in (data.get("items") or []) if isinstance(item, dict)]
+    page = {
+        "items": items,
+        "total": int(data.get("total") or len(items)),
+        "page": int(data.get("page") or 1),
+        "page_size": int(data.get("page_size") or len(items) or 20),
+        "total_pages": int(data.get("total_pages") or 1),
+    }
+    return page
+
+
+def update_user_role(ctx: Context, uuid: str, role: Any) -> dict[str, Any]:
+    value = str(role or "").strip()
+    if value not in ("user", "admin"):
+        raise ApiProblem(422, "role 只能是 user 或 admin")
+    return ctx.json("PATCH", f"/users/{uuid}", json_body={"role": value}) or {}
+
+
+def delete_user(ctx: Context, uuid: str) -> dict[str, Any]:
+    return ctx.json("DELETE", f"/users/{uuid}") or {"deleted": uuid}
 
 
 def _json(payload: dict[str, Any]) -> bytes:

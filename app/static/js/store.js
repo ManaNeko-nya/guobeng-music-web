@@ -39,13 +39,6 @@ export function isRoot() {
   return state.me?.role === 'root';
 }
 
-/** 只有所有者或管理员可以改动作品；最终权限仍由后端判定。 */
-export function canManage(ownerId) {
-  if (!state.me) return false;
-  if (isAdmin()) return true;
-  return Boolean(ownerId) && ownerId === state.me.id;
-}
-
 export function applyBootstrap(boot) {
   state.boot = boot || null;
   state.me = boot?.session?.user || null;

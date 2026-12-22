@@ -4,7 +4,7 @@
 import { api } from './api.js';
 import { openComments } from './comments.js';
 import { openAlbumEditor, openLyricsEditor, openReplaceAudio, openTrackEditor } from './dialogs.js';
-import { canManage, isLoggedIn } from './store.js';
+import { isAdmin, isLoggedIn } from './store.js';
 import { player } from './player.js';
 import { openFavoritePicker } from './favorites.js';
 import { confirmDialog, handleError, showMenu, toast } from './ui.js';
@@ -70,7 +70,7 @@ export function attachTrackList(container, options = {}) {
 /** 单曲的更多菜单；只要出现「更多」按钮，就一定带编辑入口（有权限时可见可点）。 */
 export function openTrackMenu(anchor, track, options = {}) {
   const { onChange, context = '', extraItems = [] } = options;
-  const owned = canManage(track.album?.owner_id ?? track.owner_id);
+  const owned = isAdmin();
   const refresh = () => onChange?.(track);
 
   const items = [];
@@ -159,7 +159,7 @@ export function attachAlbumList(container, options = {}) {
 
 /** 专辑的更多菜单：编辑专辑（所有者/管理员）+ 在管理页打开。 */
 export function openAlbumMenu(anchor, album, onChange) {
-  const owned = canManage(album.owner_id);
+  const owned = isAdmin();
   const refresh = () => onChange?.(album);
 
   const items = [];

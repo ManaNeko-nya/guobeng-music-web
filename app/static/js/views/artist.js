@@ -12,7 +12,7 @@ import {
 } from '../components.js';
 import { esc } from '../dom.js';
 import { icon } from '../icons.js';
-import { canManage } from '../store.js';
+import { isAdmin } from '../store.js';
 import { player } from '../player.js';
 import { attachAlbumList, attachTrackList } from '../tracklist.js';
 import { handleError, toast } from '../ui.js';
@@ -42,7 +42,7 @@ export async function artistView(container, ctx) {
 
   function renderPage() {
     const albums = artist.albums || [];
-    const owned = canManage(artist.owner_id);
+    const owned = isAdmin();
 
     container.innerHTML =
       '<div class="page">' +
