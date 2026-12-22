@@ -78,7 +78,7 @@ function navGroups() {
     {
       label: '我的',
       items: [
-        ['/favorites', '收藏', 'heart'],
+        ['/favorites', '收藏', 'star'],
         ['/history', '历史', 'clock'],
       ],
     },

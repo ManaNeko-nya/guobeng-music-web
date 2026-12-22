@@ -258,6 +258,8 @@ async function handleClick(event, view, root) {
     const button = event.target.closest('[data-action]');
     if (!button) return;
     const action = button.dataset.action;
+    // 曲目行的播放 / 收藏 / 更多由 attachTrackList 统一处理，这里只接管管理页自己的动作。
+    if (action === 'play' || action === 'favorite' || action === 'more') return;
     const id = Number(button.dataset.id);
 
     if (view.mode === 'overview') {

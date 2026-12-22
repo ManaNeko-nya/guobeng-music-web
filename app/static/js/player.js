@@ -258,6 +258,7 @@ const player = {
     bar.hidden = false;
     bar.classList.toggle('is-empty', !track);
     if (!track) {
+      markPlayingRow(null);
       els.title.textContent = '未在播放';
       els.artist.textContent = '';
       els.cover.innerHTML = '';
@@ -278,6 +279,7 @@ const player = {
     renderMode();
     this.renderProgress();
     this.renderVolume();
+    markPlayingRow(track.id);
   },
 
   renderProgress() {
@@ -315,6 +317,16 @@ function renderMode() {
 
 /* ------------------------------ 播放队列 ------------------------------ */
 
+/** 列表里当前播放的曲目行加 is-playing；只在播放器换歌 / 清空时调用。 */
+function markPlayingRow(trackId) {
+  document.querySelectorAll('.track-list .track-row.is-playing').forEach((row) => {
+    if (Number(row.dataset.trackId) !== Number(trackId)) row.classList.remove('is-playing');
+  });
+  if (!trackId) return;
+  document.querySelectorAll('.track-list .track-row[data-track-id="' + Number(trackId) + '"]')
+    .forEach((row) => row.classList.add('is-playing'));
+}
+
 export function openQueue() {
   const tracks = player.queue;
   if (!tracks.length) {
@@ -322,7 +334,7 @@ export function openQueue() {
     return;
   }
   const rows = tracks.map((track, index) =>
-    '<div class="track-row" data-queue-index="' + index + '">' +
+    '<div class="track-row' + (index === player.index ? ' is-playing' : '') + '" data-queue-index="' + index + '">' +
       '<span class="track-row-index">' + (index + 1) + '</span>' +
       '<div class="track-main"><div class="track-title">' + esc(track.title) + '</div>' +
       '<div class="track-sub">' + esc(track.album?.title || '') + '</div></div>' +

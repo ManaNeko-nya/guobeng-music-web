@@ -57,6 +57,25 @@ FAVORITES: dict[int, dict] = {}
 HISTORY: dict[int, dict] = {}
 
 
+def list_first_cover(list_id: int) -> str:
+    """歌单封面兜底：取该歌单第一首歌曲的专辑封面。"""
+    entries = [f for f in FAVORITES.values() if list_id in (f.get("list_ids") or [])]
+    entries.sort(key=lambda f: f.get("position") or 0)
+    for entry in entries:
+        track_obj = entry.get("track") or {}
+        cover = (track_obj.get("album") or {}).get("cover_url")
+        if cover:
+            return cover
+    return None
+
+
+def decorate_list(item: dict) -> dict:
+    item = dict(item)
+    item["count"] = sum(1 for f in FAVORITES.values() if item["id"] in (f.get("list_ids") or []))
+    item["cover_url"] = item.get("cover_url") or list_first_cover(item["id"])
+    return item
+
+
 def artist(aid: int, name: str, bio: str = "") -> dict:
     return {
         "id": aid,
@@ -409,7 +428,7 @@ class Handler(BaseHTTPRequestHandler):
             if not me:
                 self.send_json(fail(401, "未登录"), 401)
                 return
-            self.send_json(ok(LISTS))
+            self.send_json(ok([decorate_list(item) for item in LISTS]))
             return
 
         if rest == "/favorites":
@@ -417,6 +436,13 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(fail(401, "未登录"), 401)
                 return
             items = [dict(f) for f in FAVORITES.values()]
+            list_id = query.get("list_id")
+            if list_id:
+                wanted = int(list_id)
+                items = [f for f in items if wanted in (f.get("list_ids") or [])]
+                items.sort(key=lambda f: f.get("position") or 0)
+            else:
+                items.sort(key=lambda f: f.get("collected_at") or "", reverse=True)
             self.send_json(ok(page(items, int(query.get("page", 1)), int(query.get("page_size", 20)))))
             return
 
@@ -503,10 +529,13 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(fail(401, "未登录"), 401)
                 return
             tid = int(body.get("track_id") or 0)
+            list_ids = [int(x) for x in (body.get("list_ids") or [1])]
+            position = min([f.get("position") or 0 for f in FAVORITES.values()] + [0]) - 1
             FAVORITES[tid] = {"id": tid, "track_id": tid,
                               "created_at": "2026-06-01T00:00:00",
                               "collected_at": "2026-06-01T00:00:00",
-                              "list_ids": body.get("list_ids") or [1],
+                              "list_ids": list_ids,
+                              "position": position,
                               "track": TRACK_MAP.get(tid)}
             self.send_json(ok(FAVORITES[tid]))
             return
@@ -518,7 +547,7 @@ class Handler(BaseHTTPRequestHandler):
             item = {"id": len(LISTS) + 1, "name": body.get("name") or "新列表",
                     "count": 0, "position": len(LISTS)}
             LISTS.append(item)
-            self.send_json(ok(item))
+            self.send_json(ok(decorate_list(item)))
             return
 
         if rest == "/history":
@@ -664,6 +693,19 @@ class Handler(BaseHTTPRequestHandler):
             if "tags" in body:
                 item["tags"] = body["tags"] or []
             self.send_json(ok(item))
+            return
+        match = re.fullmatch(r"/favorites/(\d+)", rest)
+        if match:
+            fid = int(match.group(1))
+            entry = FAVORITES.get(fid)
+            if not entry:
+                self.send_json(fail(404, "收藏不存在"), 404)
+                return
+            if "list_ids" in body:
+                entry["list_ids"] = [int(x) for x in (body.get("list_ids") or [])]
+            if "collected_at" in body:
+                entry["collected_at"] = body["collected_at"]
+            self.send_json(ok(entry))
             return
         self.send_json(fail(404, "接口不存在"), 404)
 

@@ -359,6 +359,9 @@ a.chip:hover { background: var(--surface-hover); color: var(--text); }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+button.track-title { text-align: left; max-width: 100%; }
+button.track-title:hover { color: var(--accent); }
+.track-row.is-playing .track-title { color: var(--accent); }
 .track-sub {
   font-size: var(--fs-sm);
   color: var(--text-faint);
@@ -914,4 +917,12 @@ a.chip:hover { background: var(--surface-hover); color: var(--text); }
   font-size: var(--fs-xs);
   color: var(--text-faint);
   font-variant-numeric: tabular-nums;
+}
+
+/* 收藏歌单标题：封面 + 名称 */
+.fav-cover-title {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
 }

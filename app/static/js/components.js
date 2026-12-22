@@ -119,7 +119,7 @@ export function trackRow(track, options = {}) {
     <div class="track-row" data-track-id="${track.id}" data-track-index="${index ?? ''}"${raw(context ? ' data-context="' + esc(context) + '"' : '')}>
       ${raw(indexHtml)}
       <div class="track-main">
-        <div class="track-title">${track.title}</div>
+        <button class="track-title" type="button" data-action="play" title="播放">${track.title}</button>
         <div class="track-sub">${raw(parts.join(' · '))}</div>
       </div>
       <div class="track-actions">

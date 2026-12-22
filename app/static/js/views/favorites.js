@@ -2,6 +2,7 @@
 
 import { api } from '../api.js';
 import {
+  coverHtml,
   emptyState,
   errorState,
   listRow,
@@ -33,9 +34,24 @@ export async function favoritesView(container, ctx) {
   }
 
   const view = {
+    ctx,
     page: 1,
     listId: ctx.params.listId ? Number(ctx.params.listId) : null,
   };
+  // 未指定歌单时默认进入第一个歌单（全部收藏只能从右侧列表显式点选）。
+  if (!view.listId) {
+    let first = null;
+    try {
+      first = (await api.favorites.lists() || [])[0] || null;
+    } catch (error) {
+      handleError(error);
+    }
+    if (first) {
+      view.listId = Number(first.id);
+      const path = '/favorites/' + view.listId;
+      if (ctx.path !== path) history.replaceState(null, '', '#' + path);
+    }
+  }
   await render(container, ctx, view);
 }
 
@@ -69,8 +85,10 @@ async function render(container, ctx, view) {
   const current = lists.find((item) => Number(item.id) === view.listId);
   const currentName = current ? current.name : '全部收藏';
 
+  // 列表接口没有封面字段时，为每个无封面的歌单拉一次第一首歌作为封面兜底。
+  const coverByName = await fillListCovers(lists);
   const listRows = lists.map((list) => listRow({
-    cover: '<span class="chip' + (Number(list.id) === view.listId ? ' is-active' : '') + '">♪</span>',
+    cover: coverHtml(coverByName.get(Number(list.id)) || '', list.name, { size: 'cover-sm' }),
     title: esc(list.name),
     sub: list.count + ' 首',
     actions: '<button class="icon-btn sm" type="button" data-action="list-menu" data-list-id="' +
@@ -81,7 +99,10 @@ async function render(container, ctx, view) {
   const tracksPanel =
     '<div class="panel">' +
       '<div class="panel-head">' +
-        '<div class="section-title">' + esc(currentName) + '</div>' +
+        '<div class="fav-cover-title">' +
+          coverHtml(coverByName.get(Number(view.listId)) || '', currentName, { size: 'cover-sm' }) +
+          '<div class="section-title">' + esc(currentName) + '</div>' +
+        '</div>' +
         '<div class="page-head-actions">' +
           '<button class="btn btn-sm btn-primary" type="button" data-play-all>播放全部</button>' +
         '</div>' +
@@ -101,7 +122,7 @@ async function render(container, ctx, view) {
       '<div class="panel-head"><div class="section-title">收藏列表</div></div>' +
       '<div class="panel-body tight" id="fav-lists">' +
         listRow({
-          cover: '<span class="chip' + (view.listId ? '' : ' is-active') + '">♪</span>',
+          cover: coverHtml('', '全部收藏', { size: 'cover-sm' }),
           title: '全部收藏',
           sub: totalCount + ' 首',
           attributes: ' data-all-lists="1"',
@@ -134,7 +155,7 @@ async function render(container, ctx, view) {
       return;
     }
     if (event.target.closest('[data-all-lists]')) {
-      location.hash = '#/favorites';
+      openAllList(container, view);
       return;
     }
     const row = event.target.closest('[data-list-id]');
@@ -182,6 +203,35 @@ async function render(container, ctx, view) {
         : null,
     });
   }
+}
+
+/** 显式点选「全部收藏」：只改当前视图，不改地址，刷新/再进入页面仍回到默认的第一个歌单。 */
+function openAllList(container, view) {
+  view.listId = null;
+  view.page = 1;
+  render(container, view.ctx, view);
+}
+
+/** 歌单没有封面时用第一首歌的专辑封面：列表项自带封面就直接用，否则并行取该歌单第一首歌。 */
+async function fillListCovers(lists) {
+  const result = new Map();
+  await Promise.all(lists.map(async (list) => {
+    const id = Number(list.id);
+    if (list.cover_url) {
+      result.set(id, list.cover_url);
+      return;
+    }
+    if (Number(list.count) <= 0) return;
+    try {
+      const page = await api.favorites.list({ list_id: id, page: 1, page_size: 1 });
+      const first = (page.items || [])[0]?.track;
+      const cover = first?.album?.cover_url || '';
+      if (cover) result.set(id, cover);
+    } catch (error) {
+      console.warn('歌单封面加载失败', id, error);
+    }
+  }));
+  return result;
 }
 
 /** 歌单内歌曲的「从歌单移除」菜单项：只移除当前歌单；若已是最后一个歌单则取消收藏。 */
