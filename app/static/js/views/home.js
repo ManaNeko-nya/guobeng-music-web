@@ -10,7 +10,7 @@ import {
   skeletonCards,
   trackTile,
 } from '../components.js';
-import { isLoggedIn } from '../store.js';
+import { isAdmin, isLoggedIn } from '../store.js';
 import { attachAlbumList, attachTrackList } from '../tracklist.js';
 import { hydrateMedia, signedMediaUrl } from '../media.js';
 
@@ -86,7 +86,7 @@ export async function homeView(container) {
     sections.push(
       '<section class="section">' +
       sectionHead('随机推荐', { moreHref: '#/albums', moreText: '全部专辑' }) +
-      '<div class="rail" id="home-albums">' + random.map((album) => albumCard(album)).join('') + '</div>' +
+      '<div class="rail" id="home-albums">' + random.map((album) => albumCard(album, { showMore: isAdmin() })).join('') + '</div>' +
       '</section>',
     );
   }

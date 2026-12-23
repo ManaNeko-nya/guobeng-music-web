@@ -11,6 +11,7 @@ import {
   trackRow,
 } from '../components.js';
 import { esc } from '../dom.js';
+import { isAdmin } from '../store.js';
 import { attachAlbumList, attachTrackList } from '../tracklist.js';
 import { handleError } from '../ui.js';
 
@@ -125,7 +126,7 @@ export async function libraryView(container, ctx) {
       list = emptyState(tab.key === 'albums' ? 'disc' : tab.key === 'artists' ? 'mic' : 'music',
         '还没有内容', '换个关键词试试');
     } else if (tab.key === 'albums') {
-      list = '<div class="card-grid" id="library-albums">' + items.map((album) => albumCard(album)).join('') + '</div>';
+      list = '<div class="card-grid" id="library-albums">' + items.map((album) => albumCard(album, { showMore: isAdmin() })).join('') + '</div>';
     } else if (tab.key === 'artists') {
       list = '<div class="card-grid">' + items.map((artist) => artistCard(artist)).join('') + '</div>';
     } else {

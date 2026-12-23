@@ -42,7 +42,7 @@ export async function artistView(container, ctx) {
 
   function renderPage() {
     const albums = artist.albums || [];
-    const owned = isAdmin();
+    const canManage = isAdmin();
 
     container.innerHTML =
       '<div class="page">' +
@@ -58,7 +58,7 @@ export async function artistView(container, ctx) {
             '<div class="hero-actions">' +
               '<button class="btn btn-primary btn-lg" type="button" data-play-all>' +
                 icon('play') + '播放全部歌曲</button>' +
-              (owned
+              (canManage
                 ? '<button class="btn btn-ghost btn-lg" type="button" data-edit>' + icon('edit') + '编辑艺人</button>'
                 : '') +
             '</div>' +
@@ -69,7 +69,7 @@ export async function artistView(container, ctx) {
           sectionHead('专辑') +
           (albums.length
             ? '<div class="card-grid" id="artist-albums">' +
-              albums.map((album) => albumCard(album)).join('') +
+              albums.map((album) => albumCard(album, { showMore: canManage })).join('') +
               '</div>'
             : emptyState('disc', '还没有专辑', '这位艺人暂时没有公开的专辑')) +
         '</section>' +
@@ -86,7 +86,17 @@ export async function artistView(container, ctx) {
       attachAlbumList(albumListEl, { getAlbums: () => artist.albums || [], onChange: () => reload() });
     }
     container.querySelector('[data-edit]')?.addEventListener('click', () => {
-      openArtistEditor({ artist, onDone: () => { reload(); } });
+      openArtistEditor({
+        artist,
+        onDone: (result) => {
+          // 删除当前艺人后详情页已不存在，回到艺人列表。
+          if (result?.deleted) {
+            location.hash = '#/artists';
+            return;
+          }
+          reload();
+        },
+      });
     });
   }
 

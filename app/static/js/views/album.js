@@ -32,7 +32,7 @@ export async function albumView(container, ctx) {
   }
 
   const tracks = album.tracks || [];
-  const owned = isAdmin();
+  const canManage = isAdmin();
   const artists = album.artists || [];
 
   const infoRows = [
@@ -60,7 +60,7 @@ export async function albumView(container, ctx) {
           '<div class="hero-actions">' +
             '<button class="btn btn-primary btn-lg" type="button" data-play-all>' + icon('play') + '播放全部</button>' +
             '<button class="btn btn-ghost btn-lg" type="button" data-shuffle>' + icon('shuffle') + '随机播放</button>' +
-            '<button class="icon-btn" type="button" data-more title="更多">' + icon('more') + '</button>' +
+            (canManage ? '<button class="icon-btn" type="button" data-more title="更多">' + icon('more') + '</button>' : '') +
           '</div>' +
         '</div>' +
       '</div>' +
@@ -106,25 +106,27 @@ export async function albumView(container, ctx) {
     const start = Math.floor(Math.random() * tracks.length);
     player.play(tracks, start, album.title);
   });
-  container.querySelector('[data-more]').addEventListener('click', (event) => {
-    showMenu(event.currentTarget, buildMenu(album, owned, () => reload(container, ctx)));
+  container.querySelector('[data-more]')?.addEventListener('click', (event) => {
+    const items = buildMenu(album, canManage, () => reload(container, ctx));
+    if (!items.length) return;
+    showMenu(event.currentTarget, items);
   });
 }
 
-function buildMenu(album, owned, reload) {
+function buildMenu(album, canManage, reload) {
   const items = [];
-  if (owned) {
+  if (canManage) {
     items.push({
       label: '编辑专辑',
       icon: 'edit',
       onClick: () => openAlbumEditor({ album, onDone: reload }),
     });
+    items.push({
+      label: '在管理页打开',
+      icon: 'upload',
+      onClick: () => { location.hash = '#/manage/album/' + album.id; },
+    });
   }
-  items.push({
-    label: '在管理页打开',
-    icon: 'upload',
-    onClick: () => { location.hash = '#/manage/album/' + album.id; },
-  });
   return items;
 }
 

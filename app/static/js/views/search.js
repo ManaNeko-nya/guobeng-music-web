@@ -11,6 +11,7 @@ import {
   trackRow,
 } from '../components.js';
 import { esc } from '../dom.js';
+import { isAdmin } from '../store.js';
 import { attachAlbumList, attachTrackList } from '../tracklist.js';
 import { handleError } from '../ui.js';
 
@@ -81,7 +82,7 @@ export async function searchView(container, ctx) {
         })).join('') + '</div>';
     } else if (scope === 'album') {
       list = '<div class="card-grid" id="search-albums">' +
-        items.map((album) => albumCard(album)).join('') + '</div>';
+        items.map((album) => albumCard(album, { showMore: isAdmin() })).join('') + '</div>';
     } else {
       list = '<div class="card-grid">' +
         items.map((artist) => artistCard(artist)).join('') + '</div>';

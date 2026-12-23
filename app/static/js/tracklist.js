@@ -70,7 +70,7 @@ export function attachTrackList(container, options = {}) {
 /** 单曲的更多菜单；只要出现「更多」按钮，就一定带编辑入口（有权限时可见可点）。 */
 export function openTrackMenu(anchor, track, options = {}) {
   const { onChange, context = '', extraItems = [] } = options;
-  const owned = isAdmin();
+  const canManage = isAdmin();
   const refresh = () => onChange?.(track);
 
   const items = [];
@@ -96,15 +96,14 @@ export function openTrackMenu(anchor, track, options = {}) {
     items.push({ divider: true });
     items.push(...extraItems);
   }
-  items.push({ divider: true });
-  // 编辑入口对所有歌曲列表都常显；非所有者/管理员点开由后端拒绝并提示，不在此隐藏。
-  items.push({
-    label: '编辑歌曲',
-    icon: 'edit',
-    hint: owned ? '' : '需要是歌曲创建者或管理员',
-    onClick: () => openTrackEditor({ track, onDone: refresh }),
-  });
-  if (owned) {
+  // 2.13.0 起内容无所有者，管理操作只对管理员开放。
+  if (canManage) {
+    items.push({ divider: true });
+    items.push({
+      label: '编辑歌曲',
+      icon: 'edit',
+      onClick: () => openTrackEditor({ track, onDone: refresh }),
+    });
     items.push({
       label: '更换音源',
       icon: 'upload',
@@ -157,22 +156,21 @@ export function attachAlbumList(container, options = {}) {
   });
 }
 
-/** 专辑的更多菜单：编辑专辑（所有者/管理员）+ 在管理页打开。 */
+/** 专辑的更多菜单：仅管理员可见（编辑专辑 / 在管理页打开）。 */
 export function openAlbumMenu(anchor, album, onChange) {
-  const owned = isAdmin();
+  if (!isAdmin()) return;
   const refresh = () => onChange?.(album);
 
-  const items = [];
-  items.push({
-    label: '编辑专辑',
-    icon: 'edit',
-    hint: owned ? '' : '需要是专辑创建者或管理员',
-    onClick: () => openAlbumEditor({ album, onDone: refresh }),
-  });
-  items.push({
-    label: '在管理页打开',
-    icon: 'upload',
-    onClick: () => { location.hash = '#/manage/album/' + album.id; },
-  });
-  showMenu(anchor, items);
+  showMenu(anchor, [
+    {
+      label: '编辑专辑',
+      icon: 'edit',
+      onClick: () => openAlbumEditor({ album, onDone: refresh }),
+    },
+    {
+      label: '在管理页打开',
+      icon: 'upload',
+      onClick: () => { location.hash = '#/manage/album/' + album.id; },
+    },
+  ]);
 }

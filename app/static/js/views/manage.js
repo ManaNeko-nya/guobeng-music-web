@@ -1,4 +1,4 @@
-// 作品管理：我的专辑、我的艺人，以及单张专辑的曲目管理。
+// 作品管理（仅管理员）：全部专辑、全部艺人，以及单张专辑的曲目管理。
 
 import { api } from '../api.js';
 import {
@@ -109,6 +109,65 @@ async function loadOverview(root, view) {
       return view.artists.map(artistRowHtml).join('');
     }, emptyState('mic', '还没有艺人', '点击右上角「新建艺人」创建第一个艺人')),
   ]);
+}
+
+/** 按列表容器渲染一种数据；加载失败只在对应区块内显示错误与重试。 */
+async function fillList(root, key, loader, render, empty) {
+  const box = root.querySelector('[data-list="' + key + '"]');
+  if (!box) return;
+  try {
+    const data = await loader();
+    box.innerHTML = render(data) || empty;
+  } catch (error) {
+    handleError(error);
+    box.innerHTML = errorState(error.message || '加载失败');
+  }
+}
+
+/** 作品总览的一行专辑（管理员视角：全部专辑，含私有）。 */
+function albumRowHtml(album) {
+  const artists = (album.artists || []).map((item) => item.name).filter(Boolean).join(' / ') ||
+    album.artist?.name || '未知艺人';
+  const isPublic = album.is_public !== false;
+
+  const title = html`<a href="#/album/${album.id}">${album.title}</a>${raw(
+    isPublic ? '' : ' <span class="badge badge-warn">私有</span>',
+  )}`;
+  const sub = html`${artists} · ${album.track_count ?? 0} 首 · ${isPublic ? '公开' : '私有'}`;
+
+  const actions =
+    '<button class="icon-btn" type="button" data-action="edit-album" data-id="' + esc(album.id) +
+      '" title="编辑专辑">' + icon('edit') + '</button>' +
+    '<button class="icon-btn" type="button" data-action="manage-album" data-id="' + esc(album.id) +
+      '" title="管理曲目">' + icon('music') + '</button>' +
+    '<button class="icon-btn" type="button" data-action="remove-album" data-id="' + esc(album.id) +
+      '" title="删除专辑">' + icon('trash') + '</button>';
+
+  return listRow({
+    cover: coverHtml(album.cover_url, album.title, { size: 'cover-sm' }),
+    title,
+    sub,
+    actions,
+  });
+}
+
+/** 作品总览的一行艺人。 */
+function artistRowHtml(artist) {
+  const title = html`<a href="#/artist/${artist.id}">${artist.name}</a>`;
+  const sub = html`${artist.album_count ?? 0} 张专辑 · ${artist.track_count ?? 0} 首`;
+
+  const actions =
+    '<button class="icon-btn" type="button" data-action="edit-artist" data-id="' + esc(artist.id) +
+      '" title="编辑艺人">' + icon('edit') + '</button>' +
+    '<button class="icon-btn" type="button" data-action="remove-artist" data-id="' + esc(artist.id) +
+      '" title="删除艺人">' + icon('trash') + '</button>';
+
+  return listRow({
+    cover: coverHtml(artist.cover_url, artist.name, { round: true, size: 'cover-sm' }),
+    title,
+    sub,
+    actions,
+  });
 }
 
 /* ------------------------------ 单张专辑 ------------------------------ */

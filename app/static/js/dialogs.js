@@ -316,7 +316,7 @@ export function openAlbumEditor(options = {}) {
     '<div class="field"><label class="label">可见性</label>' +
     '<button class="inline" type="button" data-public>' +
     '<span class="switch' + (album?.is_public === false ? '' : ' is-on') + '" data-switch></span>' +
-    '<span data-public-text>' + (album?.is_public === false ? '私有（仅自己与管理员可见）' : '公开') + '</span>' +
+    '<span data-public-text>' + (album?.is_public === false ? '私有（仅管理员可见）' : '公开') + '</span>' +
     '</button></div>';
 
   const foot = document.createElement('div');
@@ -368,7 +368,7 @@ export function openAlbumEditor(options = {}) {
     content.querySelector('[data-switch]').classList.toggle('is-on', isPublic);
     content.querySelector('[data-public-text]').textContent = isPublic
       ? '公开'
-      : '私有（仅自己与管理员可见）';
+      : '私有（仅管理员可见）';
   });
 
   foot.querySelector('[data-cancel]').addEventListener('click', () => modal.close());
@@ -775,6 +775,7 @@ export function openArtistEditor(options = {}) {
   const { artist = null, onDone } = options;
   const isEdit = Boolean(artist?.id);
   let coverUrl = artist?.cover_url || '';
+  let settled = false;
 
   const content = document.createElement('div');
   content.innerHTML =
@@ -792,6 +793,7 @@ export function openArtistEditor(options = {}) {
   foot.className = 'inline';
   foot.style.gap = '9px';
   foot.innerHTML =
+    (isEdit ? '<button class="btn btn-danger" data-delete type="button">删除艺人</button>' : '') +
     '<button class="btn" data-cancel type="button">取消</button>' +
     '<button class="btn btn-primary" data-ok type="button">' + (isEdit ? '保存' : '创建') + '</button>';
 
@@ -799,7 +801,8 @@ export function openArtistEditor(options = {}) {
     title: isEdit ? '编辑艺人' : '新建艺人',
     content,
     footer: foot,
-    onClose: () => onDone?.(null),
+    // 已回调过保存/删除就不再重复通知；取消或关闭时才刷新。
+    onClose: () => { if (!settled) onDone?.(null); },
   });
 
   content.querySelector('[data-cover]').addEventListener('click', async () => {
@@ -810,6 +813,25 @@ export function openArtistEditor(options = {}) {
   });
 
   foot.querySelector('[data-cancel]').addEventListener('click', () => modal.close());
+  foot.querySelector('[data-delete]')?.addEventListener('click', async () => {
+    const confirmed = await confirmDialog({
+      title: '删除艺人',
+      message: '确定要删除艺人「' + (artist.name || '') + '」吗？' +
+        '仍有专辑以该艺人为主艺人时无法删除（请先把这些专辑改挂其他主艺人）；仅合作关联会被解除。',
+      confirmText: '删除',
+      danger: true,
+    });
+    if (!confirmed) return;
+    try {
+      await api.artists.remove(artist.id);
+      settled = true;
+      modal.close();
+      toast('艺人已删除');
+      onDone?.({ deleted: true, id: artist.id });
+    } catch (error) {
+      setFormError(content, handleError(error, { silent: true }));
+    }
+  });
   foot.querySelector('[data-ok]').addEventListener('click', async () => {
     const name = content.querySelector('[data-name]').value.trim();
     if (!name) {
@@ -827,6 +849,7 @@ export function openArtistEditor(options = {}) {
       const saved = isEdit
         ? await api.artists.update(artist.id, payload)
         : await api.artists.create(payload);
+      settled = true;
       modal.close();
       toast(isEdit ? '艺人已保存' : '艺人已创建');
       onDone?.(saved);
