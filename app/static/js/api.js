@@ -311,6 +311,9 @@ export const api = {
 
   media: {
     link: (path) => post('/api/media/link', { path }),
+    // 2.14.0 媒体空引用（仅管理员）
+    orphans: () => get('/api/media/orphans'),
+    cleanOrphans: () => del('/api/media/orphans'),
   },
 };
 

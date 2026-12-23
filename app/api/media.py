@@ -5,11 +5,25 @@ from __future__ import annotations
 from flask import Blueprint, Response, request
 
 from ..services import media
-from .helpers import body, ctx, ok
+from .helpers import body, ctx, ok, require_login
 
 bp = Blueprint("media", __name__)
 
 CHUNK = 64 * 1024
+
+
+@bp.get("/api/media/orphans")
+def media_orphans():
+    """扫描无内容引用的媒体资源（仅管理员，后端判定角色）。"""
+    require_login()
+    return ok(media.scan_orphans(ctx()))
+
+
+@bp.delete("/api/media/orphans")
+def clean_media_orphans():
+    """清理全部无内容引用的媒体资源（仅管理员）。"""
+    require_login()
+    return ok(media.clean_orphans(ctx()))
 
 
 @bp.get("/api/media/<path:path>")

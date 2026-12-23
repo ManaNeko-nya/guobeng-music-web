@@ -78,3 +78,26 @@ def media_link(ctx: Context, path: str) -> dict[str, Any]:
 def audio_link(ctx: Context, track_id: int) -> dict[str, Any]:
     """换取歌曲音频签名链接；外部音源原样返回。"""
     return ctx.json("POST", f"/tracks/{track_id}/audio-link") or {}
+
+
+def scan_orphans(ctx: Context) -> dict[str, Any]:
+    """扫描无内容引用的媒体文件与登记行（2.14.0，仅管理员，权限由后端判定）。"""
+    data = ctx.json("GET", "/media/orphans") or {}
+    items = [item for item in (data.get("items") or []) if isinstance(item, dict)]
+    return {
+        "items": items,
+        "total": int(data.get("total") or len(items)),
+        "total_size": int(data.get("total_size") or 0),
+        "dangling": [str(path) for path in (data.get("dangling") or [])],
+    }
+
+
+def clean_orphans(ctx: Context) -> dict[str, Any]:
+    """删除全部空引用媒体文件与登记行（2.14.0，仅管理员）。"""
+    data = ctx.json("DELETE", "/media/orphans") or {}
+    return {
+        "deleted_files": int(data.get("deleted_files") or 0),
+        "deleted_records": int(data.get("deleted_records") or 0),
+        "freed_bytes": int(data.get("freed_bytes") or 0),
+        "failed": [item for item in (data.get("failed") or []) if isinstance(item, dict)],
+    }

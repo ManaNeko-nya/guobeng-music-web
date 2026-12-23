@@ -1,4 +1,4 @@
-"""本地模拟后端：按 Guobeng Music Server 2.11.0 契约提供最小可用实现。
+"""本地模拟后端：按 Guobeng Music Server 2.14.0 契约提供最小可用实现。
 
 只用于前端联调与自测，数据全部在内存里。
     python dev/mock_backend.py --port 8000
@@ -55,6 +55,15 @@ SESSIONS: dict[str, dict] = {}
 LISTS = [{"id": 1, "name": "默认列表", "count": 0, "position": 0}]
 FAVORITES: dict[int, dict] = {}
 HISTORY: dict[int, dict] = {}
+
+# 媒体空引用演示数据（2.14.0）：GET 扫描返回，DELETE 清空
+MEDIA_ORPHANS: list[dict] = [
+    {"url": "/media/covers/orphan-demo.jpg", "kind": "cover", "size": 20480,
+     "exists": True, "registered": True},
+    {"url": "/media/audio/orphan-missing.mp3", "kind": "audio", "size": 0,
+     "exists": False, "registered": True},
+]
+MEDIA_DANGLING: list[str] = ["/media/audio/missing-track.wav"]
 
 
 def list_first_cover(list_id: int) -> str:
@@ -260,7 +269,7 @@ class Handler(BaseHTTPRequestHandler):
         query = {k: v[0] for k, v in parse_qs(parsed.query).items()}
 
         if path == "/health":
-            self.send_json(ok({"status": "running", "version": "2.11.0", "debug": False,
+            self.send_json(ok({"status": "running", "version": "2.14.0", "debug": False,
                                "stats": {"artists": len(ARTISTS), "albums": len(ALBUMS),
                                          "tracks": len(TRACKS), "users": len(USERS)}}))
             return
@@ -446,6 +455,22 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(ok(page(items, int(query.get("page", 1)), int(query.get("page_size", 20)))))
             return
 
+        if rest == "/media/orphans":
+            if not me:
+                self.send_json(fail(401, "未登录"), 401)
+                return
+            if me.get("role") not in ("admin", "root"):
+                self.send_json(fail(403, "仅管理员可以执行该操作"), 403)
+                return
+            items = [dict(item) for item in MEDIA_ORPHANS]
+            self.send_json(ok({
+                "items": items,
+                "total": len(items),
+                "total_size": sum(item["size"] for item in items if item.get("exists")),
+                "dangling": list(MEDIA_DANGLING),
+            }))
+            return
+
         if rest == "/favorites/check-batch":
             if not me:
                 self.send_json(fail(401, "未登录"), 401)
@@ -600,6 +625,20 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         rest = parsed.path[len("/api/v1"):] if parsed.path.startswith("/api/v1") else parsed.path
         me = self.current_user()
+        if rest == "/media/orphans":
+            if not me:
+                self.send_json(fail(401, "未登录"), 401)
+                return
+            if me.get("role") not in ("admin", "root"):
+                self.send_json(fail(403, "仅管理员可以执行该操作"), 403)
+                return
+            files = sum(1 for item in MEDIA_ORPHANS if item.get("exists"))
+            freed = sum(item.get("size", 0) for item in MEDIA_ORPHANS if item.get("exists"))
+            records = sum(1 for item in MEDIA_ORPHANS if item.get("registered"))
+            MEDIA_ORPHANS.clear()
+            self.send_json(ok({"deleted_files": files, "deleted_records": records,
+                               "freed_bytes": freed, "failed": []}))
+            return
         if rest == "/favorites" or rest.startswith("/favorites/"):
             if not me:
                 self.send_json(fail(401, "未登录"), 401)

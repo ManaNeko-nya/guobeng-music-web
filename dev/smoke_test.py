@@ -167,6 +167,20 @@ def main() -> int:
     check("换取签名链接 -> 200", status == 200, str(status))
     status, payload, _ = call("POST", "/api/media/link", {"path": "/etc/passwd"})
     check("非法媒体路径 -> 422", status == 422, str(status))
+    status, payload, _ = call("GET", "/api/media/orphans")
+    check("媒体空引用扫描 -> 200", status == 200, str(status))
+    data = payload.get("data") or {}
+    check("扫描结果字段完整",
+          all(key in data for key in ("items", "total", "total_size", "dangling")), str(data)[:120])
+    status, payload, _ = call("DELETE", "/api/media/orphans")
+    check("清理空引用媒体 -> 200", status == 200, str(status))
+    result = payload.get("data") or {}
+    check("清理结果字段完整",
+          all(key in result for key in ("deleted_files", "deleted_records", "freed_bytes", "failed")),
+          str(result)[:120])
+    status, payload, _ = call("GET", "/api/media/orphans")
+    check("清理后空引用归零", status == 200 and (payload.get("data") or {}).get("total") == 0,
+          str(payload)[:120])
 
     print("\n[9] 作品维护")
     status, payload, _ = call("PATCH", "/api/albums/1", {"title": "潮汐来信（改）"})

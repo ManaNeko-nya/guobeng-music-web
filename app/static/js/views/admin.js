@@ -13,6 +13,7 @@ import { icon } from '../icons.js';
 import { isAdmin, isRoot, state } from '../store.js';
 import { handleError } from '../ui.js';
 import { attachAlbumList } from '../tracklist.js';
+import { adminMediaSectionHtml, bindAdminMedia } from './admin-media.js';
 import { adminUsersSectionHtml, bindAdminUsers } from './admin-users.js';
 
 export async function adminView(container, ctx) {
@@ -76,10 +77,12 @@ export async function adminView(container, ctx) {
     '<div class="section">' + sectionHead('曲库概览') +
       '<div data-library>' + skeletonCards(8) + '</div>' +
     '</div>' +
+    adminMediaSectionHtml() +
     (isRoot() ? adminUsersSectionHtml() : '') +
   '</div>';
 
   await loadLibrary(container);
+  bindAdminMedia(container);
   if (isRoot()) bindAdminUsers(container);
 }
 

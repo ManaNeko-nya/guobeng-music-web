@@ -8,7 +8,7 @@
 >
 > **This project was developed entirely by AI and is maintained for the author's personal use.**
 
-给 [Guobeng Music Server](https://github.com/ManaNeko-nya/guobeng-music-backend)（**2.11.0**）写的 Python Web 前端。后端一行没改，所有数据都通过后端 [`docs/API.md`](https://github.com/ManaNeko-nya/guobeng-music-backend/blob/main/docs/API.md) 的 JSON 契约读写。
+给 [Guobeng Music Server](https://github.com/ManaNeko-nya/guobeng-music-backend)（**2.14.0**）写的 Python Web 前端。后端一行没改，所有数据都通过后端 [`docs/API.md`](https://github.com/ManaNeko-nya/guobeng-music-backend/blob/main/docs/API.md) 的 JSON 契约读写。
 
 - **技术栈**：Python 3.10+ · **Flask**（唯一的第三方依赖）· 原生 ES Modules / CSS，无打包步骤
 - **形态**：BFF（Backend for Frontend）。浏览器只访问本服务；登录令牌保存在浏览器，由本服务透传给后端
@@ -116,7 +116,7 @@ music_web/
 │   │   ├── search.py       统一搜索
 │   │   ├── community.py    评论 / 收藏 / 播放历史
 │   │   ├── uploads.py      封面、头像、专辑新曲、换源
-│   │   └── media.py        媒体转发与签名链接
+│   │   └── media.py        媒体转发、签名链接与空引用清理
 │   ├── api/                蓝图层：只做参数搬运与响应封装
 │   │   ├── accounts.py  library.py  community.py
 │   │   └── uploads.py    media.py    system.py
@@ -170,6 +170,7 @@ music_web/
 | 选艺人、选专辑、编辑专辑/歌曲/艺人、上传、换源、歌词编辑 | `js/dialogs.js` | 专辑页、艺人页、作品管理页 |
 | 主题初始化与切换 | `js/theme.js` | 顶栏外观菜单（暗色 / 亮色 / 自动） |
 | 全局播放卡片、展开收起动画、歌词 | `js/fullscreen.js` | 播放条专辑封面 |
+| 媒体空引用检测与清理（管理员） | `js/views/admin-media.js` | 控制台 |
 | 账户管理（仅 root）：列表/搜索、改角色、删除 | `js/views/admin-users.js` | 控制台 |
 | 令牌刷新、401 重试 | `services/base.py` 的 `ctx.call()` | 所有后端调用 |
 | 字段归一化（`artists`、`tags`、分页结构…） | `services/library.py` | 所有返回曲库数据的接口 |
@@ -206,7 +207,7 @@ music_web/
 - **评论**：全屏播放页与曲目「更多」菜单都可以打开评论区；浏览、加载更多、发表、删除自己的评论
 - **作品管理**（管理员）：新建/编辑/删除专辑与艺人，上传音频、添加外部音源、编辑歌曲与歌词、调整专辑内顺序；后端 2.13.0 起内容无所有者，普通用户只读公开内容
 - **账号**：资料、头像、修改密码、公开资料页、退出全部设备；浏览器内可同时保存多个账户并在头像菜单一键切换
-- **控制台**（管理员）：后端状态、曲库规模、全库专辑；**账户管理**（仅 root）：列出/搜索账户、设置角色（user / admin）、删除账户
+- **控制台**（管理员）：后端状态、曲库规模、全库专辑；**媒体清理**（2.14.0）：扫描并清理无专辑封面 / 艺人封面 / 用户头像 / 歌曲音源引用的媒体文件与登记行，被内容引用但磁盘缺失的单独报告；**账户管理**（仅 root）：列出/搜索账户、设置角色（user / admin）、删除账户
 - **响应式**：≤980px 侧栏变为抽屉、≤640px 按手机端收紧顶栏 / 横幅 / 播放条 / 浮层 / 弹窗与表单字号
 
 ---
@@ -253,6 +254,7 @@ python dev/check_backend.py
 
 - 账户管理（列出/改角色/删除）仅 `root` 可用，后端 2.12.0 起提供 `/users` 系列接口；前端不做绕过 API 的数据库操作。
 - 内容（艺人/专辑/歌曲/歌词）管理只对 `admin`/`root` 开放；普通用户只能维护自己的收藏歌单、历史、评论与资料。
+- 媒体空引用检测与清理（`GET/DELETE /api/v1/media/orphans`）仅 `admin`/`root` 可用，后端 2.14.0 起提供；清理会永久删除无内容引用的媒体文件与登记行，不可恢复。
 
 ---
 
