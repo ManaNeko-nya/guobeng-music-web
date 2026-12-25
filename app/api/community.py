@@ -99,6 +99,12 @@ def remove_favorite(track_id: int):
     return ok(community.remove_favorite(ctx(), track_id))
 
 
+@bp.get("/api/favorites/check/<int:track_id>")
+def check_favorite(track_id: int):
+    require_login()
+    return ok(community.check_favorite(ctx(), track_id))
+
+
 @bp.get("/api/favorites/check-batch")
 def check_favorites():
     require_login()
@@ -137,6 +143,12 @@ def delete_album_history(album_id: int):
 def last_album_history(album_id: int):
     require_login()
     return ok(community.last_album_history(ctx(), album_id))
+
+
+@bp.get("/api/history/track/<int:track_id>")
+def track_history(track_id: int):
+    require_login()
+    return ok(community.track_history(ctx(), track_id))
 
 
 @bp.delete("/api/history/<int:history_id>")

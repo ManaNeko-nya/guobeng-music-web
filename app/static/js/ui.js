@@ -331,16 +331,27 @@ export function apiErrorMessage(error) {
   const base = error.message || '请求失败';
   const fields = error.data?.errors;
   if (Array.isArray(fields) && fields.length) {
-    const detail = fields.map((item) => item.field + '：' + item.message).join('；');
+    const detail = fields.map((item) => {
+      const field = String(item.field || '').replace(/^(?:query|body|header)\./, '');
+      return (field ? field + '：' : '') + item.message;
+    }).join('；');
     return base + '（' + detail + '）';
   }
   return base;
+}
+
+function retryHint(error) {
+  const wait = Number(error?.retryAfter || 0);
+  return wait > 0 ? '（请 ' + wait + ' 秒后重试）' : '';
 }
 
 export function handleError(error, options = {}) {
   const silent = options.silent;
   const status = error?.status;
   const message = apiErrorMessage(error);
+  const withId = error?.requestId && status >= 500
+    ? message + '（请求 ID：' + error.requestId + '）'
+    : message;
 
   if (status === 401) {
     // 后端开了游客门禁时，未登录访问任何接口都是 401，别误报成"登录过期"。
@@ -358,16 +369,35 @@ export function handleError(error, options = {}) {
     toast('页面状态已失效，请刷新后重试', 'warn');
     return message;
   }
+  if (status === 406) {
+    if (!silent) toast('前后端 API 版本不一致，请刷新页面或更新前端', 'err', 5000);
+    return message;
+  }
   if (status === 0) {
     if (!silent) toast('无法连接前端服务，请检查终端输出', 'err');
     return message;
   }
   if (status === 429 && !silent) {
-    const wait = Number(error.retryAfter || 0);
-    toast(wait ? message + '（请 ' + wait + ' 秒后重试）' : message, 'warn', 5000);
+    toast(message + retryHint(error), 'warn', 5000);
     return message;
   }
-  if (!silent) toast(message, status === 403 || status === 422 ? 'warn' : 'err', 4200);
+  if (status === 503 && error?.error && error.error !== 'service_unavailable') {
+    // upload_busy / db_busy / db_pool_timeout：服务还活着，只是暂时繁忙。
+    if (!silent) toast(message + retryHint(error), 'warn', 5000);
+    return message;
+  }
+  if (status === 504) {
+    if (!silent) toast(withId, 'err', 5000);
+    return message;
+  }
+  if (status === 507) {
+    if (!silent) toast(message, 'warn', 5000);
+    return message;
+  }
+  if (!silent) {
+    const type = status === 403 || status === 422 || status === 503 ? 'warn' : 'err';
+    toast(withId, type, 4200);
+  }
   if (status === 503) emit('backend:down', message);
   return message;
 }

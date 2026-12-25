@@ -20,11 +20,38 @@ _PASSTHROUGH_HEADERS = ("retry-after", "content-range")
 
 def _passthrough_headers(headers: dict[str, str]) -> dict[str, str]:
     result: dict[str, str] = {}
+    lowered = {str(key).lower(): value for key, value in (headers or {}).items()}
     for key in _PASSTHROUGH_HEADERS:
-        value = headers.get(key)
+        value = lowered.get(key)
         if value:
             result[key.title()] = value
     return result
+
+
+def problem_from_response(
+    response: BackendResponse,
+    *,
+    gate_message: bool = True,
+) -> ApiProblem | None:
+    """把后端失败响应转成 ApiProblem；成功返回 None。"""
+    payload = response.payload if isinstance(response.payload, dict) else {}
+    if response.status < 400 and payload.get("code") in (0, None):
+        return None
+    code = payload.get("code")
+    status = response.status if response.status >= 400 else int(code or 400)
+    message = payload.get("message") or f"后端返回 HTTP {response.status}"
+    if status == 401 and gate_message and "登录" not in message and "login" not in message.lower():
+        # 后端开启了游客门禁或令牌失效：未带令牌时所有接口都回 401。
+        message = "后端要求登录后才能访问，请先登录"
+    lowered = {str(key).lower(): value for key, value in (response.headers or {}).items()}
+    return ApiProblem(
+        status,
+        message,
+        payload.get("data"),
+        _passthrough_headers(response.headers),
+        error=payload.get("error"),
+        request_id=payload.get("request_id") or lowered.get("x-request-id"),
+    )
 
 
 class Context:
@@ -68,20 +95,11 @@ class Context:
     def json(self, method: str, path: str, *, auth: bool = True, **kwargs: Any) -> Any:
         """调用后端并在失败时抛出 ApiProblem，成功时返回 data。"""
         response = self.call(method, path, auth=auth, **kwargs)
-        if response.status >= 400 or response.payload.get("code") not in (0, None):
-            code = response.payload.get("code")
-            status = response.status if response.status >= 400 else int(code or 400)
-            message = response.payload.get("message") or f"后端返回 HTTP {response.status}"
-            if status == 401 and "登录" not in message and "login" not in message.lower():
-                # 后端开启了游客门禁：未带令牌时所有接口都回 401。
-                message = "后端要求登录后才能访问，请先登录"
-            raise ApiProblem(
-                status,
-                message,
-                response.payload.get("data"),
-                _passthrough_headers(response.headers),
-            )
-        return response.payload.get("data")
+        problem = problem_from_response(response)
+        if problem:
+            raise problem
+        payload = response.payload if isinstance(response.payload, dict) else {}
+        return payload.get("data")
 
     def forward(self, method: str, path: str, **kwargs: Any) -> BackendResponse:
         """原样透传后端响应（状态码与信封都不改）。"""

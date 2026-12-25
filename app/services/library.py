@@ -73,7 +73,7 @@ def normalize_artist(artist: dict[str, Any]) -> dict[str, Any]:
 
 
 def normalize_page(data: Any, item_normalizer) -> dict[str, Any]:
-    """统一分页结构；后端偶尔少给字段，这里补齐。"""
+    """统一分页结构；保留后端 keyset 游标 next_cursor（没有下一页时为 null）。"""
     data = data if isinstance(data, dict) else {}
     items = [item for item in (data.get("items") or []) if isinstance(item, dict)]
     page_size = int(data.get("page_size") or len(items) or 20)
@@ -85,6 +85,7 @@ def normalize_page(data: Any, item_normalizer) -> dict[str, Any]:
         "page": int(data.get("page") or 1),
         "page_size": page_size,
         "total_pages": total_pages,
+        "next_cursor": data.get("next_cursor") or None,
     }
 
 
@@ -218,7 +219,7 @@ def create_album(ctx: Context, body: dict[str, Any]) -> dict[str, Any]:
         "title": title,
         "artist_ids": artist_ids,
     }
-    for key in ("cover_url", "description", "album_type", "release_date", "score"):
+    for key in ("cover_url", "description", "album_type", "release_date", "release_year", "score"):
         value = body.get(key)
         if value not in (None, ""):
             payload[key] = value
@@ -251,6 +252,9 @@ def update_album(ctx: Context, album_id: int, body: dict[str, Any]) -> dict[str,
         payload["album_type"] = body.get("album_type") or "album"
     if "release_date" in body:
         payload["release_date"] = body.get("release_date") or None
+    if "release_year" in body:
+        release_year = parse_int(body.get("release_year"), "release_year")
+        payload["release_year"] = release_year
     if "score" in body:
         payload["score"] = parse_optional_float(body.get("score"), "score")
     if "is_public" in body:

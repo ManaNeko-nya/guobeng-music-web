@@ -54,14 +54,19 @@ def open_stream(
             query=query,
         )
     except MediaError as exc:
+        lowered = {str(key).lower(): value for key, value in (exc.headers or {}).items()}
         headers: dict[str, str] = {}
-        content_range = exc.headers.get("content-range")
-        if content_range:
-            headers["Content-Range"] = content_range
+        if lowered.get("content-range"):
+            headers["Content-Range"] = lowered["content-range"]
+        if lowered.get("retry-after"):
+            headers["Retry-After"] = lowered["retry-after"]
         raise ApiProblem(
             exc.status,
             exc.payload.get("message") or "媒体不可用",
-            headers=headers,
+            exc.payload.get("data"),
+            headers,
+            error=exc.payload.get("error"),
+            request_id=exc.payload.get("request_id") or lowered.get("x-request-id"),
         ) from exc
     except BackendUnavailable as exc:
         raise ApiProblem(503, "后端不可达，暂时无法读取媒体") from exc

@@ -8,12 +8,13 @@
 >
 > **This project was developed entirely by AI and is maintained for the author's personal use.**
 
-给 [Guobeng Music Server](https://github.com/ManaNeko-nya/guobeng-music-backend)（**2.14.0**）写的 Python Web 前端。后端一行没改，所有数据都通过后端 [`docs/API.md`](https://github.com/ManaNeko-nya/guobeng-music-backend/blob/main/docs/API.md) 的 JSON 契约读写。
+给 [Guobeng Music Server](https://github.com/ManaNeko-nya/guobeng-music-backend)（**0.2.15**）写的 Python Web 前端。后端一行没改，所有数据都通过后端 [`docs/api/`](https://github.com/ManaNeko-nya/guobeng-music-backend/tree/main/docs/api) 的 JSON 契约读写。
 
 - **技术栈**：Python 3.10+ · **Flask**（唯一的第三方依赖）· 原生 ES Modules / CSS，无打包步骤
 - **形态**：BFF（Backend for Frontend）。浏览器只访问本服务；登录令牌保存在浏览器，由本服务透传给后端
 - **默认地址**：前端 `0.0.0.0:8080`，后端 `http://127.0.0.1:8000`
 - **配置文件**：根目录 `config.json`，后端地址、监听地址、端口都可改
+- **契约同步**：后端 0.2.15（统一错误信封带 `error` / `request_id`、响应头 `X-API-Version: v1`、keyset `cursor` / `next_cursor`、上传 `Idempotency-Key` 与稳定错误码、`/health` 仅管理员返回统计、`/healthz` 极简探活）
 
 ---
 
@@ -172,7 +173,7 @@ music_web/
 | 全局播放卡片、展开收起动画、歌词 | `js/fullscreen.js` | 播放条专辑封面 |
 | 媒体空引用检测与清理（管理员） | `js/views/admin-media.js` | 控制台 |
 | 账户管理（仅 root）：列表/搜索、改角色、删除 | `js/views/admin-users.js` | 控制台 |
-| 令牌刷新、401 重试 | `services/base.py` 的 `ctx.call()` | 所有后端调用 |
+| 令牌刷新、401 重试 | `js/api.js` | 所有后端调用 |
 | 字段归一化（`artists`、`tags`、分页结构…） | `services/library.py` | 所有返回曲库数据的接口 |
 
 ---
@@ -218,6 +219,10 @@ music_web/
   每次请求由 `js/api.js` 放进 `Authorization: Bearer <access_token>` 发给本服务；
   本服务不保存任何会话或令牌，只负责把它透传给后端。令牌过期前自动用 refresh token 换取新令牌，
   刷新失败（401/403/422）才清除该账户。
+- **严格令牌透传**：携带无效或过期令牌（即使是公开接口）后端按 0.2.15 契约返回 401，
+  本服务原样透传并触发浏览器刷新流程，不静默降级为游客。
+- **统一错误信封**：失败响应包含稳定机器码 `error` 与 `request_id`（与 `X-Request-ID` 一致），
+  浏览器据此区分 429 / 503 忙时重试（`Retry-After`）、507 存储不足、406 API 版本不匹配与媒体签名过期。
 - **多账户**：浏览器按用户 ID 保存多个账户的令牌，头像菜单里可直接切换或退出当前账户。
 - **CSRF**：所有非 GET 的 `/api/*` 请求必须带 `X-Requested-With: XMLHttpRequest`，并校验 `Origin` 与 `Host` 同源。
 - **XSS**：前端用默认转义的模板（`dom.js` 的 `html`）拼装 DOM，后端文本不会被当成标记解析；
@@ -254,7 +259,9 @@ python dev/check_backend.py
 
 - 账户管理（列出/改角色/删除）仅 `root` 可用，后端 2.12.0 起提供 `/users` 系列接口；前端不做绕过 API 的数据库操作。
 - 内容（艺人/专辑/歌曲/歌词）管理只对 `admin`/`root` 开放；普通用户只能维护自己的收藏歌单、历史、评论与资料。
-- 媒体空引用检测与清理（`GET/DELETE /api/v1/media/orphans`）仅 `admin`/`root` 可用，后端 2.14.0 起提供；清理会永久删除无内容引用的媒体文件与登记行，不可恢复。
+- **媒体清理**（0.2.15）：`GET/DELETE /api/media/orphans` 仅 `admin`/`root` 可用，清理会永久删除无内容引用的媒体文件与登记行，不可恢复。
+- **响应头与分页**：所有 `/api/*` 响应带 `X-API-Version: v1` 与 `X-Request-ID`；列表保留后端 `next_cursor`（非空时原样传 `cursor` 即可翻页）；`/health` 仅在管理员令牌下带版本与曲库统计。
+- **上传**：`/api/uploads/image` 支持转发 `Idempotency-Key`；超限、格式错误等与后端一致返回 400 `bad_request`，并发/频率限制透传 503 `upload_busy`、429 `upload_rate_limited` 的 `Retry-After`。
 
 ---
 

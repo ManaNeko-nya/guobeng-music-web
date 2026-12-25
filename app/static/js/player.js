@@ -5,7 +5,7 @@ import { api } from './api.js';
 import { applyAmbient } from './ambient.js';
 import { emit, isLoggedIn } from './store.js';
 import { coverHtml } from './components.js';
-import { isMediaUrl, mediaPath, signedMediaUrl } from './media.js';
+import { signedAudioUrl } from './media.js';
 import { esc } from './dom.js';
 import { icon } from './icons.js';
 import { artistNames } from './format.js';
@@ -118,10 +118,7 @@ const player = {
     this.report(0, true);
     emit('player:change', { track, index, playing: this.playing });
     // 音频地址可能是 /media/...（需要签名）或外部 http(s)。
-    const ready = isMediaUrl(track.audio_url)
-      ? signedMediaUrl(track.audio_url)
-      : Promise.resolve(track.audio_url);
-    ready.then((url) => {
+    signedAudioUrl(track).then((url) => {
       if (!url) return;
       if (this.current?.id !== track.id) return;
       audio.src = url;
@@ -144,13 +141,8 @@ const player = {
     }
     player.retried = true;
     try {
-      // audio-link 按歌曲换带有 exp/sig 的签名地址；外部音源原样返回。
-      const link = await api.tracks.audioLink(track.id);
-      const raw = link && link.url ? link.url : '';
-      let url = raw;
-      if (raw.startsWith('/media/')) {
-        url = '/api/media/' + raw.slice(7);
-      }
+      // audio-link 按歌曲换带有 exp/sig 的签名地址（有效期随时长延长）；外部音源原样返回。
+      const url = await signedAudioUrl(track, true);
       if (!url) throw new Error('没有拿到可用链接');
       audio.src = url;
       audio.load();
@@ -241,16 +233,18 @@ const player = {
     renderMode();
   },
 
-  /** 上报播放进度；后端据此写播放历史。 */
-  report(progress, immediate = false) {
+  /** 上报播放进度；后端据此写播放历史，未传 completed 时按 ≥95% 自动完成。 */
+  report(progress, immediate = false, completed = undefined) {
     if (!isLoggedIn() || !player.current) return;
     if (!immediate && Math.floor(progress) % 15 !== 0) return;
     const duration = Number.isFinite(audio.duration) ? audio.duration : player.current.duration_sec;
-    api.history.report({
+    const payload = {
       track_id: player.current.id,
       progress_sec: Math.max(0, progress),
       duration_sec: duration || undefined,
-    }).catch((error) => console.warn('进度上报失败', error));
+    };
+    if (completed !== undefined) payload.completed = completed;
+    api.history.report(payload).catch((error) => console.warn('进度上报失败', error));
   },
 
   render() {
@@ -376,7 +370,7 @@ export function initPlayer() {
     emit('player:change', { track: player.current, index: player.index, playing: false });
   });
   audio.addEventListener('ended', () => {
-    player.report(audio.duration || 0, true);
+    player.report(audio.duration || 0, true, true);
     player.next(false);
   });
   audio.addEventListener('error', () => {

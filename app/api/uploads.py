@@ -23,7 +23,7 @@ def upload_image():
     require_login()
     kind = request.args.get("kind", "cover")
     storage = request.files.get("file")
-    return ok(uploads.upload_image(ctx(), kind, storage))
+    return ok(uploads.upload_image(ctx(), kind, storage, request.headers.get("Idempotency-Key")))
 
 
 @bp.post("/api/uploads/album-track")

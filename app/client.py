@@ -193,7 +193,7 @@ class BackendClient:
         user_agent: str | None = None,
         content_type: str | None = None,
     ) -> dict[str, str]:
-        headers = {"Accept": "application/json"}
+        headers = {"Accept": "application/json", "X-API-Version": "v1"}
         if token:
             headers["Authorization"] = f"Bearer {token}"
         if client_ip:
@@ -285,6 +285,7 @@ class BackendClient:
         content_type: str,
         client_ip: str,
         user_agent: str,
+        extra_headers: dict[str, str] | None = None,
     ) -> BackendResponse:
         boundary = "----GuobengWeb" + secrets.token_hex(12)
         head_parts: list[bytes] = []
@@ -339,8 +340,11 @@ class BackendClient:
             conn.putheader("Content-Type", f"multipart/form-data; boundary={boundary}")
             conn.putheader("Content-Length", str(total))
             conn.putheader("X-Forwarded-For", client_ip)
+            conn.putheader("X-API-Version", "v1")
             if user_agent:
                 conn.putheader("User-Agent", user_agent[:255])
+            for name, value in (extra_headers or {}).items():
+                conn.putheader(name, value)
             conn.endheaders()
             conn.send(head)
             while True:
@@ -352,12 +356,13 @@ class BackendClient:
             raw = conn.getresponse()
             body = raw.read()
             status = raw.status
+            response_headers = dict(raw.headers.items())
         except (OSError, http.client.HTTPException) as exc:
             raise BackendUnavailable(str(exc)) from exc
         finally:
             conn.close()
 
-        return self._to_response(status, body, {})
+        return self._to_response(status, body, response_headers)
 
 
 class MediaError(Exception):

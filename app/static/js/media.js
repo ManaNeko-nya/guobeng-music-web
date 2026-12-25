@@ -1,10 +1,10 @@
 // 媒体签名：后端 allow_guest=false 时 /media/* 只认 exp/sig 短期签名，
-// <img>/<audio> 不会带 Authorization 头，所以统一用 POST /api/media/link 换签名。
+// <img>/<audio> 不会带 Authorization 头，所以统一用签名接口换取带 exp/sig 的地址。
 // 按路径缓存签名（提前 60 秒续签）；页面里带 data-media 的节点由全局观察器补 src。
 
 import { api } from './api.js';
 
-const cache = new Map(); // path -> { promise, url, expiresAt }
+const cache = new Map(); // key -> { promise, url, expiresAt }
 
 /** 是否是走 BFF 的本地媒体路径。 */
 export function isMediaUrl(url) {
@@ -28,19 +28,10 @@ export function mediaUrl(url) {
 }
 
 function toBff(signedUrl) {
-  const text = String(signedUrl || '');
-  if (/^https?:\/\//i.test(text)) return text;
-  if (text.startsWith('/media/')) return '/api/media/' + text.slice(7);
-  return text;
+  return mediaUrl(signedUrl);
 }
 
-/**
- * 取某个媒体路径的签名地址（已映射成 BFF 的 /api/media/...?exp&sig）。
- * 同一路径并发只发一次请求；快过期时自动重签。
- */
-export function signedMediaUrl(url) {
-  const key = mediaPath(url);
-  if (!key.startsWith('/media/')) return Promise.resolve(mediaUrl(url));
+function signedFetch(key, loader) {
   const cached = cache.get(key);
   if (cached?.promise) {
     if (cached.url && cached.expiresAt - Date.now() > 60 * 1000) {
@@ -48,8 +39,11 @@ export function signedMediaUrl(url) {
     }
     return cached.promise;
   }
+  if (cached?.url && cached.expiresAt - Date.now() > 60 * 1000) {
+    return Promise.resolve(cached.url);
+  }
   const entry = { url: '', expiresAt: 0, promise: null };
-  entry.promise = api.media.link(key)
+  entry.promise = loader()
     .then((data) => {
       const signed = data?.url || '';
       entry.url = signed ? toBff(signed) : '';
@@ -66,9 +60,54 @@ export function signedMediaUrl(url) {
   return entry.promise;
 }
 
+/**
+ * 取某个媒体路径的签名地址（已映射成 BFF 的 /api/media/...?exp&sig）。
+ * 同一路径并发只发一次请求；快过期时自动重签。
+ */
+export function signedMediaUrl(url, force = false) {
+  const key = mediaPath(url);
+  if (!key.startsWith('/media/')) return Promise.resolve(mediaUrl(url));
+  if (force) cache.delete(key);
+  return signedFetch(key, () => api.media.link(key));
+}
+
+/** 音频地址：/media/ 音频走 audio-link（有效期随时长延长），外部 http(s) 原样返回。 */
+export function signedAudioUrl(track, force = false) {
+  const raw = String(track?.audio_url || '');
+  if (!raw) return Promise.resolve('');
+  if (!isMediaUrl(raw)) return Promise.resolve(mediaUrl(raw));
+  const key = 'track:' + track.id + '|' + raw;
+  if (force) cache.delete(key);
+  return signedFetch(key, () => api.tracks.audioLink(track.id));
+}
+
 /** 换账户后清空缓存（签名与令牌绑定）。 */
 export function clearMediaCache() {
   cache.clear();
+}
+
+function markFailed(img) {
+  img.hidden = true;
+  const letter = img.parentElement?.querySelector('.cover-letter');
+  if (letter) letter.hidden = false;
+}
+
+/** 签名过期时重新换取一次；仍失败则退回首字母占位。 */
+function bindRetry(img, path) {
+  img.addEventListener('error', () => {
+    if (img.dataset.mediaRetried) {
+      markFailed(img);
+      return;
+    }
+    img.dataset.mediaRetried = '1';
+    signedMediaUrl(path, true).then((src) => {
+      if (!src) {
+        markFailed(img);
+        return;
+      }
+      img.src = src + (src.includes('?') ? '&' : '?') + '_r=' + Date.now();
+    });
+  });
 }
 
 /** 扫描节点里需要签名的 img[data-media]，补上 src；失败时退回显示首字母。 */
@@ -78,12 +117,10 @@ export function hydrateMedia(root = document) {
     const path = img.dataset.media;
     if (!path || img.dataset.pending) return;
     img.dataset.pending = '1';
+    bindRetry(img, path);
     signedMediaUrl(path).then((src) => {
       if (!src) {
-        // 签名失败：隐藏图片，让 cover-letter 显示出来。
-        img.hidden = true;
-        const letter = img.parentElement?.querySelector('.cover-letter');
-        if (letter) letter.hidden = false;
+        markFailed(img);
         return;
       }
       img.src = src;

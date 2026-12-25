@@ -33,8 +33,13 @@ def ok(data: Any = None, status: int = 200):
 
 
 def fail(status: int, message: str, data: Any = None):
-    response = jsonify(failure(status, message, data))
+    from flask import g
+
+    rid = getattr(g, "request_id", None)
+    response = jsonify(failure(status, message, data, request_id=rid))
     response.status_code = status
+    if rid:
+        response.headers["X-Request-ID"] = rid
     return response
 
 

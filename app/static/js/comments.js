@@ -13,6 +13,9 @@ const PAGE_SIZE = 20;
 function canDelete(comment) {
   const me = state.me;
   if (!me || !comment) return false;
+  // 管理员可删除任意评论；作者按 author_id 判断，旧数据回退到昵称匹配。
+  if (me.role === 'admin' || me.role === 'root') return true;
+  if (comment.author_id && me.id) return String(comment.author_id) === String(me.id);
   const name = comment.author || '';
   return Boolean(name) && (name === me.nickname || name === me.username);
 }

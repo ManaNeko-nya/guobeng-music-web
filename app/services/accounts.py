@@ -24,7 +24,9 @@ def _tokens_of(data: dict[str, Any]) -> dict[str, Any]:
     return {
         "access_token": tokens["access_token"],
         "refresh_token": tokens["refresh_token"],
+        "token_type": tokens.get("token_type") or "bearer",
         "expires_in": tokens.get("expires_in") or 1800,
+        "refresh_expires_in": tokens.get("refresh_expires_in") or 604800,
     }
 
 
@@ -140,22 +142,22 @@ def public_profile(ctx: Context, uuid: str) -> dict[str, Any]:
 # ------------------------------ 账户管理（仅 root） ------------------------------
 
 def list_users(ctx: Context, params: dict[str, Any]) -> dict[str, Any]:
-    """分页列出账户；q 按用户名/昵称模糊查询（后端校验 root 权限）。"""
+    """分页列出账户；q 按用户名/昵称模糊查询，支持 cursor 游标（后端校验 root 权限）。"""
     query: dict[str, Any] = {}
-    for key in ("page", "page_size", "q"):
+    for key in ("page", "page_size", "cursor", "q"):
         value = params.get(key)
         if value not in (None, ""):
             query[key] = value
     data = ctx.json("GET", "/users", query=query or None) or {}
     items = [item for item in (data.get("items") or []) if isinstance(item, dict)]
-    page = {
+    return {
         "items": items,
         "total": int(data.get("total") or len(items)),
         "page": int(data.get("page") or 1),
         "page_size": int(data.get("page_size") or len(items) or 20),
         "total_pages": int(data.get("total_pages") or 1),
+        "next_cursor": data.get("next_cursor") or None,
     }
-    return page
 
 
 def update_user_role(ctx: Context, uuid: str, role: Any) -> dict[str, Any]:

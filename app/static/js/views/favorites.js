@@ -249,9 +249,8 @@ function buildRemoveItem(track, listId, onDone) {
       });
       if (!confirmed) return;
       try {
-        const checked = await api.favorites.checkBatch([Number(track.id)]);
-        const hit = (checked || []).find((item) => Number(item.track_id) === Number(track.id));
-        const remaining = (hit?.list_ids || []).map(Number).filter((id) => id !== Number(listId));
+        const checked = await api.favorites.check(Number(track.id));
+        const remaining = (checked?.list_ids || []).map(Number).filter((id) => id !== Number(listId));
         if (remaining.length) {
           await api.favorites.update(track.id, { list_ids: remaining });
         } else {

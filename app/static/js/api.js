@@ -10,13 +10,16 @@ import {
 } from './auth.js';
 
 export class ApiError extends Error {
-  constructor(status, message, data = null, retryAfter = '') {
+  constructor(status, message, data = null, retryAfter = '', error = '', requestId = '') {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.data = data;
     // 后端 429 会带 Retry-After，提示用户多久后再试。
     this.retryAfter = retryAfter;
+    // 0.2.15 稳定机器码与排障标识（与响应头 X-Request-ID 一致）。
+    this.error = error;
+    this.requestId = requestId;
   }
 }
 
@@ -139,6 +142,8 @@ export async function request(path, options = {}) {
       message,
       payload?.data ?? null,
       response.headers.get('Retry-After') || '',
+      payload?.error || '',
+      payload?.request_id || response.headers.get('X-Request-ID') || '',
     );
   }
   if (payload && typeof payload === 'object' && 'data' in payload) return payload.data;
@@ -163,7 +168,7 @@ export function qs(params = {}) {
 
 /* ------------------------------ 上传 ------------------------------ */
 
-async function uploadRaw(url, file, fields, onProgress) {
+async function uploadRaw(url, file, fields, onProgress, options = {}) {
   await ensureTokenFresh();
   return new Promise((resolve, reject) => {
     const form = new FormData();
@@ -177,6 +182,7 @@ async function uploadRaw(url, file, fields, onProgress) {
     xhr.open('POST', url);
     const headers = buildHeaders();
     delete headers['Content-Type'];
+    if (options.idempotencyKey) headers['Idempotency-Key'] = String(options.idempotencyKey);
     for (const [key, value] of Object.entries(headers)) xhr.setRequestHeader(key, value);
 
     xhr.upload.addEventListener('progress', (event) => {
@@ -198,6 +204,8 @@ async function uploadRaw(url, file, fields, onProgress) {
         payload?.message || ('上传失败（HTTP ' + xhr.status + '）'),
         payload?.data ?? null,
         xhr.getResponseHeader('Retry-After') || '',
+        payload?.error || '',
+        payload?.request_id || xhr.getResponseHeader('X-Request-ID') || '',
       ));
     });
     xhr.addEventListener('error', () => reject(new ApiError(0, '上传中断，请重试')));
@@ -281,6 +289,7 @@ export const api = {
     add: (payload) => post('/api/favorites', payload),
     update: (trackId, payload) => patch('/api/favorites/' + trackId, payload),
     remove: (trackId) => del('/api/favorites/' + trackId),
+    check: (trackId) => get('/api/favorites/check/' + trackId),
     checkBatch: (trackIds) =>
       get('/api/favorites/check-batch' + qs({ track_ids: trackIds.join(',') })),
     lists: () => get('/api/favorite-lists'),
@@ -296,13 +305,14 @@ export const api = {
     report: (payload) => post('/api/history', payload),
     remove: (id) => del('/api/history/' + id),
     clear: () => del('/api/history'),
+    track: (trackId) => get('/api/history/track/' + trackId),
     removeAlbum: (albumId) => del('/api/history/album/' + albumId),
     lastAlbum: (albumId) => get('/api/history/album/' + albumId + '/last'),
   },
 
   uploads: {
-    image: (kind, file, onProgress) =>
-      uploadRaw('/api/uploads/image?kind=' + encodeURIComponent(kind), file, {}, onProgress),
+    image: (kind, file, onProgress, options = {}) =>
+      uploadRaw('/api/uploads/image?kind=' + encodeURIComponent(kind), file, {}, onProgress, options),
     albumTrack: (albumId, file, fields, onProgress) =>
       uploadRaw('/api/uploads/album-track?album_id=' + encodeURIComponent(albumId), file, fields, onProgress),
     trackAudio: (trackId, file, fields, onProgress) =>

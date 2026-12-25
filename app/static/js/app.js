@@ -236,7 +236,7 @@ function renderBanner() {
     return;
   }
   const text = backend?.gated
-    ? '后端已开启登录门禁：未登录时只能查看公开内容，登录后解锁全部功能。'
+    ? '后端已开启登录门禁：未登录时无法访问任何接口，请先登录。'
     : '后端不可达：' + (backend?.error || '请确认服务已启动');
 
   if (!banner) {
@@ -389,6 +389,8 @@ async function boot() {
   document.addEventListener('error', (event) => {
     const image = event.target;
     if (!(image instanceof HTMLImageElement)) return;
+    // data-media 图片由 media.js 负责重签与占位回退。
+    if (image.dataset.media) return;
     if (image.closest('[data-cover]')) {
       image.hidden = true;
       const letter = image.parentElement?.querySelector('.cover-letter');
@@ -399,7 +401,14 @@ async function boot() {
   }, true);
 
   try {
-    const bootData = await api.bootstrap();
+    let bootData;
+    try {
+      bootData = await api.bootstrap();
+    } catch (error) {
+      // 令牌过期且刷新失败：request() 已移除失效账户，这里按游客重新拉一次。
+      if (error?.status !== 401) throw error;
+      bootData = await api.bootstrap();
+    }
     applyBootstrap(bootData);
   } catch (error) {
     console.error(error);

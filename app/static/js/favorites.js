@@ -11,13 +11,12 @@ import { icon } from './icons.js';
 import { emit, isLoggedIn } from './store.js';
 import { handleError, openModal, promptDialog, toast } from './ui.js';
 
-/** 读取某首歌当前所属的歌单 id 列表与是否已收藏（复用 check-batch）。 */
+/** 读取某首歌当前所属的歌单 id 列表与是否已收藏（单曲检查接口）。 */
 export async function favoriteStateOf(trackId) {
-  const items = await api.favorites.checkBatch([Number(trackId)]);
-  const hit = (items || []).find((item) => Number(item.track_id) === Number(trackId));
+  const item = await api.favorites.check(Number(trackId));
   return {
-    favorited: Boolean(hit?.favorited),
-    listIds: (hit?.list_ids || []).map(Number),
+    favorited: Boolean(item?.favorited),
+    listIds: (item?.list_ids || []).map(Number),
   };
 }
 

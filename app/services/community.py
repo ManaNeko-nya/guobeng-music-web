@@ -6,10 +6,17 @@ from typing import Any
 
 from ..errors import ApiProblem
 from .base import Context
-from .library import normalize_page, normalize_track
+from .library import (
+    normalize_page,
+    normalize_track,
+    parse_ids,
+    parse_int,
+)
 
 MAX_COMMENT = 1000
 MAX_LIST_NAME = 64
+MAX_CHECK_IDS = 200
+MAX_INT64 = 9223372036854775807
 
 
 # ------------------------------ 评论 ------------------------------
@@ -37,9 +44,9 @@ def create_comment(ctx: Context, track_id: int, body: dict[str, Any]) -> dict[st
     if len(content) > MAX_COMMENT:
         raise ApiProblem(422, f"评论最多 {MAX_COMMENT} 个字符")
     payload: dict[str, Any] = {"content": content}
-    parent_id = body.get("parent_id")
-    if parent_id not in (None, "", 0):
-        payload["parent_id"] = int(parent_id)
+    parent_id = parse_int(body.get("parent_id"), "parent_id", minimum=1)
+    if parent_id is not None:
+        payload["parent_id"] = parent_id
     return normalize_comment(ctx.json("POST", f"/tracks/{track_id}/comments", json_body=payload) or {})
 
 
@@ -86,14 +93,14 @@ def delete_favorite_list(ctx: Context, list_id: int) -> dict[str, Any]:
 
 
 def order_favorite_lists(ctx: Context, list_ids: Any) -> dict[str, Any]:
-    ids = _int_list(list_ids, "list_ids")
+    ids = parse_ids(list_ids, "list_ids")
     if not ids:
         raise ApiProblem(422, "请提供完整的列表顺序")
     return ctx.json("PUT", "/favorite-lists/order", json_body={"list_ids": ids}) or {"ok": True}
 
 
 def order_favorite_tracks(ctx: Context, list_id: int, track_ids: Any) -> dict[str, Any]:
-    ids = _int_list(track_ids, "track_ids")
+    ids = parse_ids(track_ids, "track_ids")
     if not ids:
         raise ApiProblem(422, "请提供完整的歌曲顺序")
     return ctx.json("PUT", f"/favorite-lists/{list_id}/order", json_body={"track_ids": ids}) or {"ok": True}
@@ -107,13 +114,13 @@ def list_favorites(ctx: Context, params: dict[str, Any]) -> dict[str, Any]:
 
 
 def add_favorite(ctx: Context, body: dict[str, Any]) -> dict[str, Any]:
-    track_id = _int_list(body.get("track_id"), "track_id")
-    if not track_id:
+    track_ids = parse_ids(body.get("track_id"), "track_id")
+    if not track_ids:
         raise ApiProblem(422, "请指定歌曲")
-    list_ids = _int_list(body.get("list_ids"), "list_ids")
+    list_ids = parse_ids(body.get("list_ids"), "list_ids")
     if not list_ids:
         raise ApiProblem(422, "请至少选择一个收藏列表")
-    payload: dict[str, Any] = {"track_id": track_id[0], "list_ids": list_ids}
+    payload: dict[str, Any] = {"track_id": track_ids[0], "list_ids": list_ids}
     if body.get("collected_at"):
         payload["collected_at"] = body["collected_at"]
     return ctx.json("POST", "/favorites", json_body=payload) or {}
@@ -122,7 +129,7 @@ def add_favorite(ctx: Context, body: dict[str, Any]) -> dict[str, Any]:
 def update_favorite(ctx: Context, track_id: int, body: dict[str, Any]) -> dict[str, Any]:
     payload: dict[str, Any] = {}
     if "list_ids" in body:
-        payload["list_ids"] = _int_list(body.get("list_ids"), "list_ids")
+        payload["list_ids"] = parse_ids(body.get("list_ids"), "list_ids")
     if "collected_at" in body:
         payload["collected_at"] = body.get("collected_at")
     if not payload:
@@ -134,12 +141,52 @@ def remove_favorite(ctx: Context, track_id: int) -> dict[str, Any]:
     return ctx.json("DELETE", f"/favorites/{track_id}") or {"deleted": track_id}
 
 
+def check_favorite(ctx: Context, track_id: int) -> dict[str, Any]:
+    data = ctx.json("GET", f"/favorites/check/{track_id}") or {}
+    return {
+        "track_id": int(data.get("track_id") or track_id),
+        "favorited": bool(data.get("favorited")),
+        "list_ids": [int(value) for value in (data.get("list_ids") or [])],
+        "collected_at": data.get("collected_at"),
+    }
+
+
+def _parse_check_ids(raw: Any) -> list[int]:
+    """与后端一致：任一段不是正整数或总数超 200 直接 422，不静默丢弃。"""
+    text = str(raw or "").strip()
+    if not text:
+        return []
+    ids: list[int] = []
+    for part in text.split(","):
+        token = part.strip()
+        if not token.isdigit():
+            raise ApiProblem(
+                422,
+                f"包含非法歌曲 ID：{token}",
+                {"errors": [{"field": "track_ids", "message": f"包含非法歌曲 ID：{token}"}]},
+            )
+        number = int(token)
+        if number < 1 or number > MAX_INT64:
+            raise ApiProblem(
+                422,
+                f"包含非法歌曲 ID：{token}",
+                {"errors": [{"field": "track_ids", "message": f"包含非法歌曲 ID：{token}"}]},
+            )
+        ids.append(number)
+        if len(ids) > MAX_CHECK_IDS:
+            message = f"一次最多查询 {MAX_CHECK_IDS} 个歌曲 ID"
+            raise ApiProblem(
+                422,
+                message,
+                {"errors": [{"field": "track_ids", "message": message}]},
+            )
+    return ids
+
+
 def check_favorites(ctx: Context, track_ids: Any) -> list[dict[str, Any]]:
-    ids = _int_list(track_ids, "track_ids")
+    ids = _parse_check_ids(track_ids)
     if not ids:
         return []
-    if len(ids) > 200:
-        raise ApiProblem(422, "一次最多检查 200 首歌曲")
     data = ctx.json("GET", "/favorites/check-batch", query={"track_ids": ",".join(str(i) for i in ids)})
     items = data.get("items") if isinstance(data, dict) else data
     return [item for item in (items or []) if isinstance(item, dict)]
@@ -162,7 +209,7 @@ def _normalize_history(item: dict[str, Any]) -> dict[str, Any]:
 
 
 def report_history(ctx: Context, body: dict[str, Any]) -> dict[str, Any]:
-    track_ids = _int_list(body.get("track_id"), "track_id")
+    track_ids = parse_ids(body.get("track_id"), "track_id")
     if not track_ids:
         raise ApiProblem(422, "请指定歌曲")
     payload: dict[str, Any] = {"track_id": track_ids[0]}
@@ -190,26 +237,11 @@ def delete_album_history(ctx: Context, album_id: int) -> dict[str, Any]:
 
 
 def last_album_history(ctx: Context, album_id: int) -> Any:
-    return ctx.json("GET", f"/history/album/{album_id}/last")
+    data = ctx.json("GET", f"/history/album/{album_id}/last")
+    return _normalize_history(data) if isinstance(data, dict) else None
 
 
-def _int_list(value: Any, field: str) -> list[int]:
-    if value in (None, "", []):
-        return []
-    if isinstance(value, str):
-        parts = [part for part in value.replace(";", ",").split(",") if part.strip()]
-    elif isinstance(value, (list, tuple)):
-        parts = list(value)
-    elif isinstance(value, int) and not isinstance(value, bool):
-        parts = [value]
-    else:
-        raise ApiProblem(422, f"{field} 格式错误")
-    result: list[int] = []
-    for part in parts:
-        try:
-            number = int(part)
-        except (TypeError, ValueError) as exc:
-            raise ApiProblem(422, f"{field} 必须是整数") from exc
-        if number > 0 and number not in result:
-            result.append(number)
-    return result
+def track_history(ctx: Context, track_id: int) -> Any:
+    """单曲播放记录；无记录时后端 data 为 null。"""
+    data = ctx.json("GET", f"/history/track/{track_id}")
+    return _normalize_history(data) if isinstance(data, dict) else None
